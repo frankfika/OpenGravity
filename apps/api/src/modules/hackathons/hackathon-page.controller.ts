@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 
 export function renderHackathonPage(template: string, event: { id: string; title: string; tagline: string | null; description: string; bannerUrl: string | null; portraitBannerUrl: string | null }, base: string) {
+  const siteName = template.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim() || 'OpenGravity';
   const url = new URL(`/hackathons/${encodeURIComponent(event.id)}`, base).href;
   const summary = (event.tagline || event.description).replace(/<[^>]*>/g, '').replace(/[#*_`>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
   let image = new URL('/images/hackathons/poster-llm.png', base).href;
@@ -18,16 +19,16 @@ export function renderHackathonPage(template: string, event: { id: string; title
     } catch { /* fall back to a bundled, publicly accessible poster */ }
   }
   const meta = [
-    ['property', 'og:type', 'website'], ['property', 'og:site_name', 'SecondPlanet'],
+    ['property', 'og:type', 'website'], ['property', 'og:site_name', siteName],
     ['property', 'og:title', event.title], ['property', 'og:description', summary],
     ['property', 'og:image', image], ['property', 'og:url', url],
     ['name', 'description', summary], ['name', 'twitter:card', 'summary_large_image'],
     ['name', 'twitter:title', event.title], ['name', 'twitter:description', summary], ['name', 'twitter:image', image],
   ].map(([attribute, key, value]) => `<meta data-rh="true" ${attribute}="${key}" content="${escapeHtml(value)}" />`).join('\n');
   return template
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(event.title)} · SecondPlanet</title>`)
+    .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(event.title)} · ${escapeHtml(siteName)}</title>`)
     .replace(/<meta\b[^>]*(?:property|name)=["'](?:og:[^"']+|twitter:[^"']+|description)["'][^>]*>/gi, '')
-    .replace('</head>', `${meta}\n<link data-rh="true" rel="canonical" href="${escapeHtml(url)}" />\n</head>`);
+    .replace('</head>', () => `${meta}\n<link data-rh="true" rel="canonical" href="${escapeHtml(url)}" />\n</head>`);
 }
 
 /** Serve the built SPA with event metadata before any JS runs, including to chat crawlers. */

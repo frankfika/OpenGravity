@@ -12,6 +12,14 @@ describe('activity share HTML', () => {
     expect(html).toContain('<script src="/assets/app.js"></script>');
     expect(html).not.toContain('<script>x</script>');
   });
+  it('keeps the site brand in the page title and sharing metadata', () => {
+    const html = renderHackathonPage(template.replace('Site', 'OpenGravity'), event, 'https://www.secondplanet.cc');
+    expect(html).toContain(' · OpenGravity</title>');
+    expect(html).toContain('property="og:site_name" content="OpenGravity"');
+    expect(html).not.toContain('SecondPlanet');
+    expect(renderHackathonPage(template, event, 'https://example.com')).toContain(' · Site</title>');
+  });
+
   it('falls back to a raster poster for a missing or unsafe cover', () => {
     expect(renderHackathonPage(template, { ...event, bannerUrl: 'javascript:alert(1)' }, 'https://example.com')).toContain('https://example.com/images/hackathons/poster-llm.png');
   });
