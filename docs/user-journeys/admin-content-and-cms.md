@@ -6,7 +6,7 @@
 
 ## 旅程概览
 
-内容管理的台面分散在 4 个后台页面 + 1 个 CMS 页：课程、学位、讲师三个是业务实体页，分类/白标等是 CMS 配置。`/admin/settings` 的 13 个 tab 是文案层白标的唯一入口。
+内容管理的台面分散在 4 个后台页面 + 1 个 CMS 页：课程、学位、讲师三个是业务实体页，分类/白标等是 CMS 配置。`/admin/settings` 的 14 个 tab 是文案层白标的唯一入口。
 
 > **访问前提（桌面端）**：整个 `/admin/*` 由 `AdminLayout` 包裹，**视口宽度 < 768px（`< md`）时只渲染 `MobileBlocked` 拦截页**（标题「请用桌面访问」+「复制当前链接到桌面浏览器」按钮），后台内容被 `hidden md:block` 隐藏（`apps/web/src/features/admin/AdminLayout.tsx:48-49`、`apps/web/src/components/MobileBlocked.tsx:48-72`）。在手机 / 小平板上按本文档找不到入口是**设计如此**，请用桌面浏览器访问。
 
@@ -19,7 +19,7 @@
 | 5. 学位（学习路径） | `/admin/degrees` | `POST/PATCH /api/v1/degrees`、`/:id/courses` | AdminDegreesPage |
 | 6. 讲师资料 | `/admin/instructors` | `admin/instructors` CRUD | AdminInstructorsPage |
 | 7. 分类与行业字典 | `/admin/settings` → 课程分类 / 行业 tab | `admin/cms/course-categories`、`/industries` | AdminSettingsPage |
-| 8. 白标与站点文案 | `/admin/settings` → 13 tab | `admin/cms/site-settings`、`app-settings` 等 | AdminSettingsPage |
+| 8. 白标与站点文案 | `/admin/settings` → 14 tab | `admin/cms/site-settings`、`app-settings` 等 | AdminSettingsPage |
 
 ## 1. 课程主体
 
@@ -105,11 +105,13 @@
 
 **失败/降级态**：字典与课程是引用关系，删字典后已引用它的课程留下的 `categoryId` 不会在前台被解释为「未知分类」以外的任何东西。
 
-## 8. 白标与站点文案（13 tab）
+## 8. 白标与站点文案（14 tab）
+
+在桌面端打开「首页与发现」，添加一条公开内容，填写类型、标题、介绍与 HTTPS 或站内公开链接。用相同主题关联多条内容。活动时间按本机时区填写，保存时转为 UTC。置顶一个项目，点击「发布到前台」后检查发现页、分类页与搜索结果。移除内容后需再次发布才生效。榜单和合作机会需核实来源、授权和截止时间。
 
 **用户目标**：改站点文案、导航、页脚、枚举翻译、认证入口展示。
 
-**操作步骤**：`/admin/settings`，顶部一排 13 个 tab（`apps/web/src/features/admin/AdminSettingsPage.tsx:140-153`）：全局设置、页面文案、枚举、行业、学员故事、企业方法、快捷 Prompt、课程分类、热门搜索/关键词、Auth Providers、导航 / Footer、i18n 通用文案、日期格式。
+**操作步骤**：`/admin/settings`，顶部一排 14 个 tab（`apps/web/src/features/admin/AdminSettingsPage.tsx:140-153`）：全局设置、首页与发现、页面文案、枚举、行业、学员故事、企业方法、快捷 Prompt、课程分类、热门搜索/关键词、Auth Providers、导航 / Footer、i18n 通用文案、日期格式。
 
 **用户看到什么**：页面副标写「统一管理站点文案、导航、页脚与枚举配置。编辑保存后，前台页面会自动生效」（`AdminSettingsPage.tsx:166-168`）。「全局设置」tab 同时拉 `site_settings` 与 `app_settings` 两张表并分别保存（`AdminSettingsPage.tsx:197-222`）。
 

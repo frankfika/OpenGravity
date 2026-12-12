@@ -1,3 +1,4 @@
+import { useBrandName } from '../../../lib/brand';
 /**
  * CertificatesPage — P1-8 我的证书
  *
@@ -52,6 +53,7 @@ const TABS: TabDef[] = [
 
 // TYPE_LABEL / TYPE_BG 来自 lib/certificateMeta(集中管理,与 CertificateDetailPage 共享)
 export function CertificatesPage() {
+  const brand = useBrandName();
   const [activeTab, setActiveTab] = useState<TabKey>('all');
   const { showToast } = useToast();
 
@@ -75,7 +77,7 @@ export function CertificatesPage() {
   }, [certs]);
 
   const handleDownload = (cert: Certificate) => {
-    const holderName = cert.holderName || 'SecondPlanet 学员';
+    const holderName = cert.holderName || brand + ' 学员';
     const issuedDate = new Date(cert.issuedAt).toLocaleDateString('zh-CN');
     const escapeXml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
@@ -220,6 +222,7 @@ function CertificateCard({
   cert: Certificate;
   onDownload: () => void;
 }) {
+  const brand = useBrandName();
   const typeKey = (cert.type as CertificateType) ?? 'course';
   const issuedDate = new Date(cert.issuedAt).toLocaleDateString('zh-CN', {
     year: 'numeric',
@@ -242,7 +245,7 @@ function CertificateCard({
             <Award className="w-6 h-6" />
           </div>
           <div className="text-xs font-mono tracking-wider opacity-75 mb-1">
-            SecondPlanet
+            {brand}
           </div>
           <div className="text-neutral-900 text-base font-bold leading-tight">
             {getCertificateTypeShortLabel(typeKey) ?? '证书'}

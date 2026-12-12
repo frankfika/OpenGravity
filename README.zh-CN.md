@@ -14,7 +14,7 @@
 | 许可证 | 专有授权，保留所有权利，见 [LICENSE](./LICENSE) |
 | 治理 | [产品策略](./docs/PRODUCT_STRATEGY.md) · [贡献指南](./CONTRIBUTING.md) · [安全策略](./SECURITY.md) · [商标声明](./TRADEMARKS.md) |
 
-当前仓库为 **v1.13.1 发布版本**，最新 Git 发布标签为 **v1.13.1**。以下黑客松流程以当前代码为准，目标环境需同时更新前端、API 并执行数据库迁移。实际线上能力以环境部署版本为准。
+**v1.14.0** 发布 OpenGravity。前端和 API 需要一起部署，本次没有新增数据库迁移。更新内容见 [CHANGELOG.md](./CHANGELOG.md)。
 
 运行 `pnpm docs:check` 检查文档链接，开发、测试和部署命令见本文对应章节。
 

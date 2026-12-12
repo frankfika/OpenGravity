@@ -20,7 +20,7 @@ export const ADMIN_CARD_CLASS =
  * 避免同一个按钮在两处各写一遍配色导致漂移。
  */
 const ADMIN_BUTTON_VARIANT_CLASS = {
-  primary: 'bg-neutral-900 text-neutral-0 hover:bg-neutral-800',
+  primary: 'bg-brand-700 text-ink-fg dark:text-neutral-950 hover:bg-brand-900',
   secondary:
     'border border-neutral-200 bg-neutral-0 text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900 hover:border-neutral-300',
   danger:

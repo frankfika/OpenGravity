@@ -4,9 +4,9 @@
  * 规范见 apps/web/DESIGN.md(唯一视觉事实源),色值见 src/styles/tokens.css。
  * 改视觉 = 改这两个地方,不要在 tsx 里写死颜色。
  *
- * 方向:工程编辑体(Engineering Editorial)
- *   - 中性阶 = Radix Sand 12 阶(暖灰),强调色 = Radix Teal 12 阶
- *   - 字体:拉丁 Satoshi + 中文思源黑体(Noto Sans SC);mono 只用于数字与代码
+ * OpenGravity
+ *   - 冷灰中性色与紫色强调
+ *   - 字体统一来自 CSS tokens
  *   - 层级靠表面阶梯 + 发丝描边,阴影三级封顶
  *
  * 实现细节:
@@ -64,11 +64,9 @@ export default {
         ink:     { fg: 'rgb(var(--ink-fg-rgb) / <alpha-value>)' },
       },
       fontFamily: {
-        // 拉丁 Satoshi 在前,中文思源黑体兜底 —— 正文字体家族上限 2 个(见 DESIGN.md §3)
-        sans:    ['Satoshi', '"Noto Sans SC"', '"PingFang SC"', '"Microsoft YaHei"', 'system-ui', 'sans-serif'],
-        // 展示字体同样只引用 tokens.css 的变量(tailwind 不再自带第二份字体栈)
+        sans: ['var(--font-sans)'],
         display: ['var(--font-display)'],
-        mono:    ['"JetBrains Mono"', 'Satoshi', 'ui-monospace', '"SF Mono"', 'monospace'],
+        mono: ['var(--font-mono)'],
       },
       fontSize: {
         // —— 数值阶:在 Tailwind 默认比例上收紧小端(正文中文按 15px,不按 16px)——

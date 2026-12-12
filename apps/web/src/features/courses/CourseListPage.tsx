@@ -240,16 +240,16 @@ export function CourseListPage() {
   return (
     <div className="bg-neutral-50 min-h-screen text-neutral-900">
       <Seo
-        title={`${coursesH1} — SecondPlanet`}
+        title={coursesH1}
         description="从系统化课程中找到你的下一步"
         path="/courses"
       />
       {/* Header + 单行横向筛选区（紧凑设计，手机首屏直达课程） */}
-      <section className="bg-neutral-0 border-b border-neutral-200/80">
+      <section className="og-band">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-7 pb-5">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">
+              <h1 className="og-title og-star">
                 {coursesH1}
               </h1>
               <p className="mt-1 text-sm text-neutral-500">
@@ -587,7 +587,7 @@ function CourseCardLink({ course }: { course: Course }) {
   const primary = course.courseLinks?.find((l) => l.isPrimary)?.instructor ?? course.courseLinks?.[0]?.instructor;
 
   return (
-    <div className="group relative rounded-2xl bg-neutral-0 border border-neutral-200/80 p-3 hover:border-neutral-300 hover:shadow-sm transition-colors flex flex-col">
+    <div className="og-tile group relative p-3 flex flex-col">
       {isExternal ? (
         <a
           href={courseHref}

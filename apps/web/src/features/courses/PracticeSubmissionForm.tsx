@@ -136,7 +136,7 @@ export function PracticeSubmissionForm({
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-neutral-900 text-neutral-0 px-4 text-xs font-semibold hover:bg-neutral-800 transition-colors disabled:opacity-50"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-4 text-xs font-semibold hover:bg-brand-900 transition-colors disabled:opacity-50"
         >
           <Send className="w-3.5 h-3.5" aria-hidden="true" />
           提交成果并标记完成

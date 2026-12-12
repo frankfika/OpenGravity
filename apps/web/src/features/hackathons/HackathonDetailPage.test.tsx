@@ -1,9 +1,4 @@
-/**
- * HackathonDetailPage — 参赛区入口门禁测试
- *
- * 作品 section 挂在详情页参赛区,门禁是「报名审核通过(approved)」:
- * 未报名 / 待审核 / 被拒 都看不到入口;已通过才能管理作品。
- */
+/** 参赛区只向有效报名用户展示，兼容旧审核标记。 */
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -20,7 +15,6 @@ vi.mock('react-router-dom', async (importOriginal) => {
   return {
     ...actual,
     useParams: () => ({ id: 'h1' }),
-    useSearchParams: () => [new URLSearchParams(), vi.fn()],
   };
 });
 
@@ -138,6 +132,14 @@ describe('HackathonDetailPage 参赛区入口', () => {
 
     expect(await screen.findByRole('heading', { name: '参赛作品' })).toBeInTheDocument();
     expect(await screen.findByText('还没有参赛作品。')).toBeInTheDocument();
+    expect(screen.queryByText(/报名截止/)).toBeNull();
+    expect(screen.queryByRole('heading', { name: '活动说明' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /公告/ })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: '活动详情' }));
+    expect(await screen.findByRole('heading', { name: '活动说明' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '参赛作品' })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: '我的参赛' }));
+    expect(await screen.findByRole('heading', { name: '参赛作品' })).toBeInTheDocument();
   });
 });
 

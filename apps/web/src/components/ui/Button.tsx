@@ -1,13 +1,13 @@
 /**
  * Button — 基础组件
  *
- * variant: primary(teal 主 CTA) / secondary(中性描边) / ghost(纯文字) / danger
+ * variant: primary(紫色主 CTA) / secondary(中性描边) / ghost(纯文字) / danger
  * size: sm / md / lg
  * 支持 leftIcon / rightIcon / isLoading / disabled
  *
  * 设计系统约定(见 DESIGN.md §9):
  *   - 主 CTA 是唯一的强调色落点:bg-brand-700,hover 收到 brand-900
- *   - 8px 圆角(rounded-md),不用胶囊
+ *   - 胶囊形主按钮
  *   - 焦点环 2px brand-500 + 2px offset,永远可见
  *   - 禁用态不是「变淡」,而是换成中性档(bg-neutral-100 / text-neutral-400)
  *   - 移动端触摸目标 ≥ 44px(max-sm:min-h-11)
@@ -38,7 +38,7 @@ const baseClass =
 const variantClass: Record<ButtonVariant, string> = {
   // 主 CTA:全站唯一强调色落点
   primary:
-    // 暗色 brand-700/900 翻成浅青,文字随主题翻深
+    // 暗色 brand-700/900 翻成浅紫,文字随主题翻深
     'bg-brand-700 text-ink-fg dark:text-neutral-950 hover:bg-brand-900 active:bg-brand-700 shadow-sm font-semibold ' +
     'disabled:bg-neutral-100 disabled:text-neutral-400 disabled:shadow-none',
   // 次 CTA:中性描边,不抢主行动

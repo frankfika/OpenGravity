@@ -1,11 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 const STUDENT = { email: process.env.E2E_STUDENT_EMAIL ?? 'student@test.com', password: process.env.E2E_STUDENT_PASSWORD ?? '123456' };
 const ADMIN = { email: process.env.E2E_ADMIN_EMAIL ?? 'admin@opencsg.com', password: process.env.E2E_ADMIN_PASSWORD ?? 'admin123' };
-// 每次 worker 跑都用独立标题: Playwright 重试会在同一个库里留下上一轮的 fixture,
-// 固定标题会让「列表里的标题按钮」命中多个元素(strict mode violation)。
-const TITLE = `axe 门禁自包含测试赛 ${Date.now()}`;
+// 同一进程可能多次执行 beforeAll。每次创建活动都要有独立名称。
+let eventTitle: string;
 
 async function login(page: Page, email: string, password: string) {
   await page.goto('/auth/login');
@@ -46,11 +46,13 @@ let hackathonId = '';
 // CI 是全新种子库, 不能依赖本地开发库里的固定活动 id — 每个 worker 自给自足:
 // 管理员建一个进行中的站内报名活动, 学员报名(使 ParticipantHub 渲染「我的报名」面板)。
 test.beforeAll(async ({ browser }) => {
+  hackathonId = '';
+  eventTitle = `axe 门禁自包含测试赛 ${randomUUID().slice(0, 8)}`;
   const adminContext = await browser.newContext();
   const adminPage = await adminContext.newPage();
   await login(adminPage, ADMIN.email, ADMIN.password);
   const createRes = await authedRequest(adminContext, adminPage, 'POST', '/api/v1/hackathons', {
-    title: TITLE,
+    title: eventTitle,
     description: 'axe e2e gate fixture — 审核前参赛面板门禁',
     status: 'active',
     startDate: inDays(1),
@@ -116,10 +118,10 @@ test.describe('hackathon pages axe gate', () => {
   test('participant pages light + dark', async ({ page }) => {
     await login(page, STUDENT.email, STUDENT.password);
     await page.goto(`/hackathons/${hackathonId}`);
-    await expect(page.getByRole('heading', { name: TITLE })).toBeVisible({ timeout: 15_000 });
-    // 参与者界面现在直接落在详情页(报名 / 提交作品 / 组队 / 公告 section)。
-    // 早期的「我的参赛」tab 属于已下线的 CanvasDetailViews 卡片式设计,不再存在,
-    // 之前这条用例在 detail-light 就因对比度告警中断,participant 那半边门禁实际一直没跑到。
+    await expect(page.getByRole('heading', { name: eventTitle })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('link', { name: '我的参赛' })).toHaveAttribute('aria-current', 'page');
+    await axe(page, 'participation-light');
+    await page.getByRole('link', { name: '活动详情' }).click();
     await axe(page, 'detail-light');
     // 直接挂 dark class, 保证暗色门禁真的在暗色下跑
     await page.evaluate(() => {
@@ -128,6 +130,8 @@ test.describe('hackathon pages axe gate', () => {
     });
     await page.waitForTimeout(400);
     await axe(page, 'detail-dark');
+    await page.getByRole('link', { name: '我的参赛' }).click();
+    await axe(page, 'participation-dark');
   });
 
   test('admin hackathon workspaces', async ({ page, isMobile }) => {
@@ -137,7 +141,7 @@ test.describe('hackathon pages axe gate', () => {
     await page.goto('/admin/hackathons');
     // 列表里活动标题本身就是编辑入口(不再有单独的「管理」按钮)
     // exact: true —— 「取消活动 {标题}」「删除活动 {标题}」的 aria-label 也含标题, 子串匹配会命中多个
-    const titleButton = page.getByRole('button', { name: TITLE, exact: true });
+    const titleButton = page.getByRole('button', { name: eventTitle, exact: true });
     await expect(titleButton).toBeVisible({ timeout: 15_000 });
     await titleButton.click();
     // 页签已从 7 个收敛为 4 个: 基础信息 / 报名表 / 作品设置 / 邀请设置
@@ -153,8 +157,22 @@ test.describe('hackathon pages axe gate', () => {
     await page.waitForTimeout(800);
     await axe(page, 'admin-invitations');
     // 报名人员 / 邀请统计 / 参赛作品 已拆到独立 people 页
+    // Keep the detail request pending to exercise the actual loading state deterministically.
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route(`**/api/v1/hackathons/${hackathonId}?*`, async route => {
+      await pending;
+      await route.continue();
+    }, { times: 1 });
     await page.goto(`/admin/hackathons/${hackathonId}/people`);
-    await page.waitForTimeout(800);
+    try {
+      await expect(page.getByText('正在加载活动数据…')).toBeVisible();
+      await expect(page.getByRole('tablist', { name: '活动数据' })).toHaveCount(0);
+      await axe(page, 'admin-people-loading');
+    } finally {
+      release();
+    }
+    await expect(page.getByRole('tabpanel', { name: '报名人员' })).toBeVisible();
     await axe(page, 'admin-people');
   });
 });

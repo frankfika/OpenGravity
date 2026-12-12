@@ -1,3 +1,4 @@
+import { useWebAssistantStore } from './webAssistantStore';
 import { create } from 'zustand';
 import { setAccessToken } from '../lib/api';
 import { queryClient } from '../lib/queryClient';
@@ -46,6 +47,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // may omit userId, and OAuth/SAML callbacks call this store directly.
     if (previous?.id !== user.id || previous?.role !== user.role) {
       queryClient.clear();
+      if (previous) useWebAssistantStore.getState().reset();
     }
     setAccessToken(accessToken);
     set({ user });
@@ -56,11 +58,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const user = { ...previous, ...patch };
     if (previous.id !== user.id || previous.role !== user.role) {
       queryClient.clear();
+      useWebAssistantStore.getState().reset();
     }
     set({ user });
   },
   clearAuth: () => {
     queryClient.clear();
+    useWebAssistantStore.getState().reset();
     setAccessToken(null);
     set({ user: null });
   },

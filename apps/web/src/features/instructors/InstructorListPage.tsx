@@ -107,17 +107,17 @@ export function InstructorListPage() {
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900">
       <Seo
-        title="讲师 · SecondPlanet"
+        title="讲师"
         description="来自一线的 AI / 云 / 安全 / 产品 讲师 — 正在写代码、做产品的人，不是 PPT 复读机"
         path="/instructors"
       />
 
       {/* ───── Header + 横向筛选区（对齐 CourseListPage） ───── */}
-      <section className="border-b border-neutral-200/80 bg-neutral-0">
+      <section className="og-band">
         <div className="mx-auto max-w-6xl px-4 pt-7 pb-5 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">
+              <h1 className="og-title og-star">
                 讲师
               </h1>
               <p className="mt-1 text-sm text-neutral-500">

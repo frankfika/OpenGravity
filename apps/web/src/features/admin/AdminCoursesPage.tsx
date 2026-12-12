@@ -1278,7 +1278,7 @@ function NewLessonRow({ chapterId: _chapterId, onAdd }: { chapterId: string; onA
             setOpen(false);
           }
         }}
-        className="px-2.5 h-7 rounded-lg bg-neutral-900 text-neutral-0 text-xs font-semibold hover:bg-neutral-800 transition-colors"
+        className="px-2.5 h-7 rounded-lg bg-brand-700 text-ink-fg dark:text-neutral-950 text-xs font-semibold hover:bg-brand-900 transition-colors"
       >
         +
       </button>

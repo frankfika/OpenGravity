@@ -122,7 +122,9 @@ describe('RegistrationFlow — 报名后状态与分享入口', () => {
 
   it('报名状态使用明确文案，取消报名可达，卡片不再重复生成分享链接', async () => {
     renderFlow(makeHackathon());
-    expect(await screen.findByText('报名成功')).toBeInTheDocument();
+    expect(await screen.findByText('已报名')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '取消报名' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '查看报名信息' }));
     expect(screen.getByRole('button', { name: '取消报名' })).toBeInTheDocument();
     expect(screen.queryByLabelText('专属邀请链接')).toBeNull();
     expect(hackathonsApi.createInvitation).not.toHaveBeenCalled();
@@ -159,13 +161,15 @@ describe('RegistrationFlow — 下一步指引', () => {
       demoUrl: { enabled: true, required: false }, repoUrl: { enabled: true, required: false },
       videoUrl: { enabled: true, required: false }, attachments: { enabled: true, required: false },
     } } }));
-    expect(await screen.findByText('作品提交目前已关闭。已有作品可在下方查看。')).toBeInTheDocument();
+    expect(await screen.findByText('已报名')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /参赛作品/ })).toBeNull();
     expect(screen.queryByText(/截止前可随时修改/)).toBeNull();
   });
   it('historical pending status does not affect registered participants', async () => {
     vi.mocked(hackathonsApi.getMyRegistration).mockResolvedValue({ ...REGISTRATION, reviewStatus: 'pending' } as never);
     renderFlow(makeHackathon({ endDate: new Date('2099-01-01') }));
-    expect(await screen.findByText('在下方「参赛作品」查看进度或提交作品。')).toBeInTheDocument();
+    expect(await screen.findByText('已报名')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '查看报名信息' })).toHaveAttribute('aria-expanded', 'false');
   });
   it('failed status queries show retry instead of an unregistered action', async () => {
     vi.mocked(hackathonsApi.getMyRegistration).mockRejectedValue(new Error('读取失败'));
@@ -179,7 +183,7 @@ it('keeps the recommendation form closed for an already registered participant',
   vi.mocked(hackathonsApi.getMyRegistration).mockResolvedValue(REGISTRATION as never);
   useAuthStore.setState({ user: USER });
   renderFlow(makeHackathon(), true);
-  expect(await screen.findByText('报名成功')).toBeInTheDocument();
+  expect(await screen.findByText('已报名')).toBeInTheDocument();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByLabelText(/推荐码（选填）/)).toBeNull();
 });

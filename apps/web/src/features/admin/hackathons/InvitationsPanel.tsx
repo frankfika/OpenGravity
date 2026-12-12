@@ -130,7 +130,7 @@ export function InvitationsPanel({
             type="button"
             disabled={saveConfigMutation.isPending}
             onClick={() => saveConfigMutation.mutate()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-neutral-900 text-neutral-0 px-4 text-xs font-semibold hover:bg-neutral-800 transition-colors disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-4 text-xs font-semibold hover:bg-brand-900 transition-colors disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{saveConfigMutation.isPending ? '保存中…' : '保存邀请设置'}</span>

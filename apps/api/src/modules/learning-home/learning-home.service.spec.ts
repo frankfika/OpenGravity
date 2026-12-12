@@ -47,11 +47,27 @@ describe('LearningHomeService', () => {
 
     expect(result.items).toEqual([
       expect.objectContaining({ id: 'project-1', kind: 'ai_personal', continueHref: '/ai-courses/project-1/learn/ai-lesson' }),
-      expect.objectContaining({ id: 'course-1', kind: 'platform', progress: 50, continueHref: '/dashboard/learning/course-1/lesson-1' }),
+      expect.objectContaining({ id: 'course-1', kind: 'platform', progress: 50, continueHref: '/dashboard/learning/course-1/lessons/lesson-2' }),
     ]);
     expect(prisma.enrollment.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ userId: 'user-1', course: { origin: 'platform' } }),
     }));
+  });
+
+  it('resumes the most recent visible unfinished lesson and ignores hidden completions', async () => {
+    prisma.learningProject.findMany.mockResolvedValue([]);
+    prisma.enrollment.findMany.mockResolvedValue([{
+      enrolledAt: new Date(),
+      course: {
+        id: 'c', title: '课程', chapters: [{ lessons: [{ id: 'a' }, { id: 'b' }] }],
+        progressRecords: [
+          { lessonId: 'hidden', status: 'completed', updatedAt: new Date() },
+          { lessonId: 'b', status: 'in_progress', updatedAt: new Date() },
+        ],
+      },
+    }]);
+    const result = await service.getHome('u');
+    expect(result.items[0]).toMatchObject({ progress: 0, continueHref: '/dashboard/learning/c/lessons/b' });
   });
 
   // P2: 课时被隐藏/删除后已完成记录仍可能留着, 进度不能超过 100%

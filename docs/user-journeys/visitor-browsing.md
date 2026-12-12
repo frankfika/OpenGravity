@@ -1,16 +1,16 @@
 # 游客浏览与转化 · Visitor Browsing & Conversion
 
-> 角色：游客（未登录）· 入口：`/` · 目标：找到值得学的课，并落到「登录」或「联系顾问购买」
+> 角色：游客（未登录）· 入口：`/` · 目标：找到课程、开源资源或可报名的活动
 
 ---
 
 ## 旅程概览
 
-游客可以完整浏览公开内容，但任何「转化」动作都被挡在两道门前：学习类 CTA 一律先要求登录，付费课的成交路径是「联系顾问购买」而非自助支付。
+游客可以浏览公开内容。站内报名和学习需要登录，付费课可联系顾问。
 
 | 阶段 | 界面入口 | 后端动作 |
 | --- | --- | --- |
-| 1. 落地首页 | `/`（`apps/web/src/router.tsx:101`） | `GET /api/v1/courses?sort=popular`（`apps/web/src/features/home/HomePage.tsx:422`） |
+| 1. 落地首页 | `/` | 读取公开站点设置和黑客松，无精选项目时查询热门课程 |
 | 2. 浏览课程列表 | `/courses`（`apps/web/src/router.tsx:102`） | `GET /api/v1/courses?search=&sort=`（`apps/web/src/features/courses/CourseListPage.tsx:178`） |
 | 3. 打开课程详情 | `/courses/:id`（`apps/web/src/router.tsx:103`，`apps/web/src/features/courses/CourseDetailPage.tsx:472`） | `GET /api/v1/courses/:id`（`apps/api/src/modules/courses/courses.controller.ts:51`） |
 | 4. 全站搜索 | `/search?q=`（`apps/web/src/router.tsx:113`，`apps/web/src/routes/SearchPage.tsx:85`） | 4 个端点并行 `Promise.allSettled`（`apps/web/src/lib/searchApi.ts:165`） |
@@ -19,15 +19,10 @@
 
 ## 1. 首页落地
 
-**用户目标**：知道这个平台卖什么，点一下能看到什么。
-
-**操作步骤**：1) 打开 `/`，公共 header / footer 由 `Layout` 提供（`apps/web/src/router.tsx:98`）。2) 「课程」区块点「全部」跳 `/courses`（`apps/web/src/features/home/HomePage.tsx:443`），「黑客松」区块点「全部」跳 `/hackathons`（`apps/web/src/features/home/HomePage.tsx:381`）。3) 课程卡片点封面进 `/courses/:id`（`apps/web/src/features/home/HomePage.tsx:473`）。
-
-**用户看到什么**：Hero 主标题「黑客松 · 限时共创 · 拿票开干」（`apps/web/src/features/home/HomePage.tsx:378`）、「课程 · 体系化 AI 工程实战课」（`apps/web/src/features/home/HomePage.tsx:440`）；卡片显示讲师名、时长、价格标签（免费 / 公益 / ¥金额，`apps/web/src/features/courses/CourseListPage.tsx:583`）。
-
-**背后发生**：`GET /api/v1/courses?sort=popular` 拉 6 条课程，接口公开，游客不需要 token。
-
-**失败/降级态**：列表接口挂掉时走 `isError` 分支（`apps/web/src/features/home/HomePage.tsx:419`）；footer 的「AI 定制课」入口由 `aiCoursesEnabled` 开关控制，关闭时不渲染（`apps/web/src/components/Layout.tsx:86`）。
+1. 在发现页输入关键词，回车查看课程、学习路径、黑客松、讲师与公开社区资源。点击「更多」可按类型浏览榜单、导师、联盟、基金和企业。
+2. 在近期活动中点击开放的站内活动，登录回跳后继续填表。已报名用户直接查看参赛进度，站外活动从详情页前往主办方渠道。
+3. 登录后，首页优先显示 72 小时内截止且尚未提交的作品，其次是最近未完成的课程和有效报名。无记录时可以从搜索或精选开始。点击「问 AI 助手」将关键词带入草稿，确认发送后才发起问答。
+4. 通过「我的」进入 `/dashboard` 查看个人学习、报名及作品。账户资料在「个人资料」中。个人进度加载失败时可单独重试，仍可浏览公开内容。
 
 ## 2. 课程列表与筛选
 

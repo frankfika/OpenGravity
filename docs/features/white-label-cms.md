@@ -12,7 +12,14 @@ CMS 是平台的**内容基础设施**，不是一个业务域。它自己不产
 
 它有两层读面：**公开读**（`CmsConfigController` / `CmsContentController` / `CmsEnumController` / `CmsI18nController`，全部不走 `JwtAuthGuard`）和 **Admin CRUD**（`CmsAdminController`，全部要 admin）。前端通过 `apps/web/src/lib/cms.ts` 的 5 个 hook 消费公开读，通过 `apps/web/src/lib/cmsApi.ts` 的封装函数发请求。
 
-**`/admin/settings` 后台只有 13 个页签，但底下是 16 张配置表**——页签按「同一个运维心智」聚合了多张表：「全局设置」同时管 `site_settings` 与 `app_settings`、「热门搜索/关键词」同时管 `popular_searches` 与 `hot_keywords`、「导航 / Footer」同时管 `top_nav_items` 与 `footer_columns`。表数 16 是后端事实（`apps/api/src/modules/cms/cms.module.ts:2`），页签数 13 是前端事实（`apps/web/src/features/admin/AdminSettingsPage.tsx:146`）。
+管理员在 `/admin/settings` 的 14 个页签维护配置。「全局设置」管理 `site_settings` 与 `app_settings`，「首页与发现」单独管理公开的 `home.discovery`。两者共用查询，全局保存跳过格式正确的发现内容，避免旧草稿覆盖新发布的内容。
+
+### OpenGravity 发现内容
+
+- 默认品牌为 OpenGravity。可通过 `brand.name`、`brand.global.product_name` 或 `VITE_PUBLIC_PLATFORM_NAME` 定制，原有 SecondPlanet 默认值自动回落。历史证书的签发主体不随站名变化。
+- `home.discovery` 是有序数组，最多 60 条。前后台共用 `packages/shared-types/src/discovery.ts`。每项包含类型、标题、简介与公开链接，可选关联主题和截止时间。活动必须提供开始时间，未设截止时到开始时间移出预告。
+- 第一个有效项目进入首页，未配置时依次使用热门课程和黑客松入口。相同主题关联项目、榜单、导师、开源联盟、企业和基金。榜单由运营选编，个人草稿和评审内容不会自动公开。
+- 站内黑客松仍从活动接口读取，遵循原报名窗口。发现内容发布后会刷新当前客户端的站点配置，其他已打开页面按原有缓存策略重新读取。
 
 与 `site/` 的边界：`site/` 不属于 CMS 模块，提供的是**首页对外展示的实时统计数字**（在读学员数、已发布课程数等），跟 CMS 的「静态文案配置」是两回事。
 
@@ -23,7 +30,7 @@ CMS 是平台的**内容基础设施**，不是一个业务域。它自己不产
 | 游客 | 读公开 CMS GET（文案、导航、页脚、枚举标签、i18n、首页统计） | 写任何 CMS 表；读 `auth_providers.config`（OAuth client_secret） |
 | 学员 | 同学员 | 读 admin CMS 接口；读任何被 `isActive=false` 的行 |
 | 讲师 | 同学员 | 同上 |
-| 管理员 | 13 个页签的全部读写；写 `site_settings` / `app_settings` / `page_settings` / 枚举 / i18n / 导航 / 页脚等 16 张表 | 通过公开接口读到 `auth_providers` 的 `config` 字段 |
+| 管理员 | 14 个页签的全部读写；写 `site_settings` / `app_settings` / `page_settings` / 枚举 / i18n / 导航 / 页脚等 16 张表 | 通过公开接口读到 `auth_providers` 的 `config` 字段 |
 
 `CmsAdminController` 整体挂 `@Roles(UserRole.admin)` + `JwtAuthGuard` + `RolesGuard`（`apps/api/src/modules/cms/cms-admin.controller.ts:88-91`）。公开读接口一律不挂 guard。
 

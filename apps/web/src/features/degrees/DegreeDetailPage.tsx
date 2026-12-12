@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { BrandContext } from '../../lib/brand';
+import { useContext, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { Seo } from '../../components/Seo';
@@ -27,6 +28,7 @@ import { PurchaseModal } from './PurchaseModal';
 import { getPathTheme, PATH_ICON_MAP } from './pathThemes';
 
 export function DegreeDetailPage() {
+  const brand = useContext(BrandContext);
   const { id } = useParams<{ id: string }>();
   const { user } = useAuthStore();
   const [purchaseOpen, setPurchaseOpen] = useState(false);
@@ -137,7 +139,7 @@ export function DegreeDetailPage() {
           '@type': 'Course',
           name: degree.title,
           description: degree.description,
-          provider: { '@type': 'Organization', name: 'SecondPlanet' },
+          provider: { '@type': 'Organization', name: brand },
           offers: {
             '@type': 'Offer',
             category: degree.costType === 'free' ? 'Free' : 'Paid',
@@ -148,7 +150,7 @@ export function DegreeDetailPage() {
       />
 
       {/* 温暖浅色 Hero */}
-      <section className="border-b border-neutral-200/80 bg-neutral-0">
+      <section className="og-band">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-8 sm:pb-10">
           <Link
             to="/degrees"
@@ -348,7 +350,7 @@ export function DegreeDetailPage() {
                     <button
                       type="button"
                       onClick={() => setPurchaseOpen(true)}
-                      className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-full bg-neutral-900 text-neutral-0 px-6 font-semibold text-sm hover:bg-neutral-800 transition-colors"
+                      className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-6 font-semibold text-sm hover:bg-brand-900 transition-colors"
                     >
                       <span>{isFree ? '免费加入学习' : `立即购买 ¥${degree.price}`}</span>
                       <ArrowRight className="w-4 h-4" />
@@ -356,7 +358,7 @@ export function DegreeDetailPage() {
                   ) : (
                     <Link
                       to={`/auth/login?from=${encodeURIComponent(`/degrees/${degree.id}`)}`}
-                      className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-full bg-neutral-900 text-neutral-0 px-6 font-semibold text-sm hover:bg-neutral-800 transition-colors"
+                      className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-6 font-semibold text-sm hover:bg-brand-900 transition-colors"
                     >
                       <span>登录后加入</span>
                       <ArrowRight className="w-4 h-4" />

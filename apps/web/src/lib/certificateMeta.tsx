@@ -41,7 +41,7 @@ const ICON: Record<CertificateType, ReactNode> = {
   hackathon: <Trophy className="w-5 h-5" />,
 };
 
-// Warm Light-Editorial 证书顶栏配色: 课程走 Emerald 柔底, 学位/黑客松走暖金 cert-100
+// 证书顶栏配色: 课程走品牌柔底, 学位/黑客松走暖金 cert-100
 const GRADIENT_CLASS: Record<CertificateType, string> = {
   course: 'bg-brand-50 text-brand-900 border-b border-brand-300/40',
   degree: 'bg-cert-100 text-cert-700 border-b border-cert-500/30',

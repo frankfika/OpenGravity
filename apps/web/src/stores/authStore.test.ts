@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { useWebAssistantStore } from './webAssistantStore';
 import { useAuthStore } from './authStore';
 import { queryClient } from '../lib/queryClient';
 
@@ -37,6 +38,19 @@ describe('authStore account cache isolation', () => {
   const privateKey = ['hackathons', 'my-registrations'];
 
   beforeEach(() => useAuthStore.getState().clearAuth());
+
+  it('keeps assistant drafts on refresh and clears them on identity change or logout', () => {
+    const auth = useAuthStore.getState();
+    auth.setAuth(alice, 'first-token');
+    useWebAssistantStore.getState().setDraftInput('私有问题');
+    auth.setAuth(alice, 'refreshed-token');
+    expect(useWebAssistantStore.getState().draftInput).toBe('私有问题');
+    auth.setAuth(bob, 'second-token');
+    expect(useWebAssistantStore.getState().draftInput).toBe('');
+    useWebAssistantStore.getState().setDraftInput('另一条问题');
+    auth.clearAuth();
+    expect(useWebAssistantStore.getState().draftInput).toBe('');
+  });
 
   it('removes unscoped private data before another account becomes visible', () => {
     useAuthStore.getState().setAuth(alice, 'alice-token');

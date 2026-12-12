@@ -798,6 +798,8 @@ export interface MyHackathonRegistration {
   reviewStatus: ReviewStatus;
   reviewNote?: string | null;
   reviewedAt?: Date | string | null;
+  /** Absent on older servers. An existing submission takes precedence over additional drafts. */
+  submissionState?: 'none' | 'draft' | 'submitted';
   hackathon: {
     id: string;
     title: string;
@@ -811,6 +813,7 @@ export interface MyHackathonRegistration {
     portraitBannerUrl?: string | null;
     registrationFields?: HackathonFormField[] | null;
     eventFormat?: 'online' | 'offline' | 'hybrid' | null;
+    submissionDeadline?: Date | string | null;
     submissionConfig?: HackathonSubmissionConfig | null;
   };
 }
@@ -921,3 +924,5 @@ export function registrationContactError(field: { id: string; label: string; typ
   if (kind === 'contact' && !phone && !wechat) return '请填写有效手机号或微信号（6–20 位，字母开头，可含数字、下划线或减号）';
   return null;
 }
+
+export * from './discovery';

@@ -1,10 +1,26 @@
 /**
  * CmsConfigService — app_settings + site_settings + page_settings 的纯 Prisma 封装
  */
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppSettingScope, SiteSettingScope } from '@prisma/client';
 import { validateJsonValue, assertJsonSize, toPrismaJsonInput } from './cms-config.validator';
+
+import { DISCOVERY_KEY, discoveryList } from '@secondplanet/shared-types';
+
+function validatedSiteValue(key: string, value: unknown) {
+  validateJsonValue(value);
+  assertJsonSize(value);
+  if (key === DISCOVERY_KEY) {
+    const result = discoveryList.safeParse(value);
+    if (!result.success) {
+      const error = result.error.issues[0];
+      throw new BadRequestException(`发现内容 ${error.path.join('.')}: ${error.message}`);
+    }
+    return result.data;
+  }
+  return toPrismaJsonInput(value, 'valueJson');
+}
 
 @Injectable()
 export class CmsConfigService {
@@ -92,12 +108,10 @@ export class CmsConfigService {
     scope?: SiteSettingScope;
     description?: string;
   }) {
-    validateJsonValue(data.value);
-    assertJsonSize(data.value);
     return this.prisma.siteSetting.create({
       data: {
         key: data.key,
-        value: toPrismaJsonInput(data.value, 'valueJson'),
+        value: validatedSiteValue(data.key, data.value),
         ...(data.scope !== undefined ? { scope: data.scope } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
       },
@@ -108,15 +122,11 @@ export class CmsConfigService {
     key: string,
     data: { value?: unknown; scope?: SiteSettingScope; description?: string },
   ) {
-    if (data.value !== undefined) {
-      validateJsonValue(data.value);
-      assertJsonSize(data.value);
-    }
     return this.prisma.siteSetting.update({
       where: { key },
       data: {
         ...(data.value !== undefined
-          ? { value: toPrismaJsonInput(data.value, 'valueJson') }
+          ? { value: validatedSiteValue(key, data.value) }
           : {}),
         ...(data.scope !== undefined ? { scope: data.scope } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),

@@ -17,7 +17,7 @@ SecondPlanet is an AI-native learning and knowledge-exploration platform: person
 
 ## Release status
 
-The repository describes the **v1.13.1 release**. The latest Git release tag is **v1.13.1**. The hackathon changes described below require the updated web app, API and database migrations together. Check the running environment for its deployed version.
+The **v1.14.0** release introduces OpenGravity. Deploy the web app and API together. This release adds no database migration. See [CHANGELOG.md](./CHANGELOG.md) for details.
 
 Run `pnpm docs:check` to validate documentation links. See [Common commands](#common-commands) for tests and release checks.
 

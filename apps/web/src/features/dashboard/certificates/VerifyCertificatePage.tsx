@@ -1,3 +1,4 @@
+import { useBrandName } from '../../../lib/brand';
 /**
  * VerifyCertificatePage — P1-8 证书公开验证
  *
@@ -6,7 +7,7 @@
  * 设计:
  *   - 顶部: 大 ✓ 绿色对勾 / ✗ 红色叉 (valid: true/false)
  *   - 证书信息 (holder / title / issuedAt / serial)
- *   - 底部: "返回 SecondPlanet"
+ *   - 底部: "返回 {brand}"
  *
  * 响应式: mobile 单列, 居中卡片
  */
@@ -20,6 +21,7 @@ import { QueryErrorState } from '../../../components/QueryErrorState';
 import { cn } from '../../../lib/cn';
 
 export function VerifyCertificatePage() {
+  const brand = useBrandName();
   const { serial = '' } = useParams<{ serial: string }>();
 
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -90,7 +92,7 @@ export function VerifyCertificatePage() {
           </h1>
           <p className="text-sm text-neutral-600">
             {valid
-              ? '该证书已通过 SecondPlanet 官方验证'
+              ? '该证书已通过 ' + brand + ' 官方验证'
               : reason === 'revoked'
                 ? '该证书已被撤销, 不再有效'
                 : reason === 'not_found'
@@ -140,11 +142,11 @@ export function VerifyCertificatePage() {
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-700 text-ink-fg rounded-full hover:bg-brand-900 text-sm font-medium transition-colors shadow-sm"
           >
             <ArrowLeft className="w-4 h-4" />
-            返回 SecondPlanet
+            返回 {brand}
           </Link>
           <p className="text-xs text-neutral-400 flex items-center justify-center gap-1">
             <ShieldCheck className="w-3 h-3" />
-            证书验证由 SecondPlanet 官方提供
+            证书验证由 {brand} 官方提供
           </p>
         </div>
       </div>

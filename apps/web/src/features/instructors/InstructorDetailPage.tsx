@@ -53,7 +53,7 @@ export function InstructorDetailPage() {
         description={instructor.headline ?? instructor.bio ?? `${instructor.name} 的讲师主页`}
         path={`/instructors/${instructor.slug}`}
       />
-      <section className="border-b border-neutral-200/80 bg-neutral-0">
+      <section className="og-band">
         <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 md:py-14 lg:px-8">
           <Link to="/instructors" className="inline-flex items-center gap-1.5 text-sm text-neutral-500 hover:text-neutral-900 transition-colors">
             <ArrowLeft className="h-4 w-4" /> 返回讲师列表

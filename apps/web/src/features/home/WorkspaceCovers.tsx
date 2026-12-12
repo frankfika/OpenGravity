@@ -19,41 +19,31 @@ export interface CourseCoverArtProps {
   className?: string;
 }
 
-export const HACKATHON_POSTER_PRESETS = [
-  { label: 'RAG 检索构建', url: '/images/hackathons/poster-rag.png' },
-  { label: 'AI Agent 创意', url: '/images/hackathons/poster-agent.png' },
-  { label: 'LLM 应用开发', url: '/images/hackathons/poster-llm.png' },
-  { label: '多模态创新', url: '/images/hackathons/poster-multimodal.png' },
-  { label: '开源模型微调', url: '/images/hackathons/poster-finetune.png' },
-  { label: 'AI 教育工具', url: '/images/hackathons/poster-edu.png' },
+// Preserve the CMS preset keys, including the ones in existing activities.
+// Custom images always keep their original URL.
+const themes = [
+  ['rag', 'RAG 检索构建'],
+  ['agent', 'AI Agent 创意'],
+  ['llm', 'LLM 应用开发'],
+  ['multimodal', '多模态创新'],
+  ['finetune', '开源模型微调'],
+  ['edu', 'AI 教育工具'],
 ] as const;
+const artwork = new URL('./gravity-posters.svg', import.meta.url).href;
+function presets(suffix: string) {
+  return themes.map(([id, label]) => ({ label, url: '/images/hackathons/poster-' + id + suffix + '.png' }));
+}
+export const HACKATHON_POSTER_PRESETS = presets('');
+export const HACKATHON_PORTRAIT_POSTER_PRESETS = presets('-portrait');
 
-export const HACKATHON_PORTRAIT_POSTER_PRESETS = [
-  { label: 'RAG 检索构建', url: '/images/hackathons/poster-rag-portrait.png' },
-  { label: 'AI Agent 创意', url: '/images/hackathons/poster-agent-portrait.png' },
-  { label: 'LLM 应用开发', url: '/images/hackathons/poster-llm-portrait.png' },
-  { label: '多模态创新', url: '/images/hackathons/poster-multimodal-portrait.png' },
-  { label: '开源模型微调', url: '/images/hackathons/poster-finetune-portrait.png' },
-  { label: 'AI 教育工具', url: '/images/hackathons/poster-edu-portrait.png' },
-] as const;
-
-const HACKATHON_ARTWORKS = [
-  '/images/hackathons/poster-rag.png',
-  '/images/hackathons/poster-agent.png',
-  '/images/hackathons/poster-llm.png',
-  '/images/hackathons/poster-multimodal.png',
-  '/images/hackathons/poster-finetune.png',
-  '/images/hackathons/poster-edu.png',
-] as const;
-
-const HACKATHON_PORTRAIT_ARTWORKS = [
-  '/images/hackathons/poster-rag-portrait.png',
-  '/images/hackathons/poster-agent-portrait.png',
-  '/images/hackathons/poster-llm-portrait.png',
-  '/images/hackathons/poster-multimodal-portrait.png',
-  '/images/hackathons/poster-finetune-portrait.png',
-  '/images/hackathons/poster-edu-portrait.png',
-] as const;
+export function posterImage(url: string) {
+  const theme = themes.find(
+    ([id]) =>
+      url === '/images/hackathons/poster-' + id + '.png' ||
+      url === '/images/hackathons/poster-' + id + '-portrait.png',
+  );
+  return theme ? artwork + '#' + theme[0] + (url.endsWith('-portrait.png') ? '-portrait' : '') : url;
+}
 
 /** 种子数据里的封面是自动生成的 SVG（深色底 + "SECONDPLANET" 等宽字），视为占位图 */
 function isGeneratedPlaceholder(url: string): boolean {
@@ -88,15 +78,15 @@ function resolveHackathonArtworkIndex(title: string, seed = 0): number {
   if (/(微调|finetune|开源模型)/.test(haystack)) return 4;
   if (/(教育|edu|学习)/.test(haystack)) return 5;
   if (/(llm|大模型|语言|应用)/.test(haystack)) return 2;
-  return hashTitle(haystack, seed) % HACKATHON_ARTWORKS.length;
+  return hashTitle(haystack, seed) % themes.length;
 }
 
 export function resolveHackathonArtwork(title: string, seed = 0): string {
-  return HACKATHON_ARTWORKS[resolveHackathonArtworkIndex(title, seed)];
+  return artwork + '#' + themes[resolveHackathonArtworkIndex(title, seed)][0];
 }
 
 export function resolveHackathonPortraitArtwork(title: string, seed = 0): string {
-  return HACKATHON_PORTRAIT_ARTWORKS[resolveHackathonArtworkIndex(title, seed)];
+  return resolveHackathonArtwork(title, seed) + '-portrait';
 }
 
 function resolveCourseArtwork(title: string, tags?: string): string {
@@ -149,7 +139,14 @@ export function CourseCoverArt({
   const sizeClass = variant === 'detail' ? 'h-44 sm:h-52 w-full rounded-2xl' : 'h-36 w-full rounded-2xl';
 
   return (
-    <div className={cn('relative overflow-hidden bg-neutral-100 select-none', sizeClass, className)}>
+    <div
+      className={cn(
+        'relative overflow-hidden bg-brand-50 select-none',
+        sizeClass,
+        src === artworkUrl && 'og-course-cover',
+        className,
+      )}
+    >
       {!imgFailed ? (
         <img
           src={src}
@@ -158,7 +155,10 @@ export function CourseCoverArt({
             if (!fallbackMode && customUrl) setFallbackMode(true);
             else setImgFailed(true);
           }}
-          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+          className={cn(
+            'w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]',
+            src === artworkUrl && 'og-course-art',
+          )}
         />
       ) : (
         <div className="absolute inset-0 flex items-center justify-center bg-neutral-100 text-neutral-400">

@@ -1159,6 +1159,22 @@ describe('HackathonsService', () => {
   // listMyRegistrations —— 「我的黑客松」
   // ============================================================
   describe('listMyRegistrations', () => {
+    it.each([
+      [[], 'none'],
+      [[{ status: 'draft' }], 'draft'],
+      [[{ status: 'draft' }, { status: 'winner' }], 'submitted'],
+    ] as const)('只读本人未删除作品，并只输出进度 %j', async (submissions, expected) => {
+      service = await buildService();
+      mockPrisma.hackathonRegistration.findMany.mockResolvedValue([{
+        hackathon: { status: 'active', startDate: new Date(), endDate: new Date(), submissions },
+      }]);
+      const [record] = await service.listMyRegistrations('user-5');
+      expect(mockPrisma.hackathonRegistration.findMany.mock.calls[0][0].include.hackathon.select.submissions)
+        .toEqual({ where: { userId: 'user-5', deletedAt: null }, select: { status: true } });
+      expect(record.submissionState).toBe(expected);
+      expect(record.hackathon).not.toHaveProperty('submissions');
+    });
+
     it('我报名的黑客松按报名时间倒序返回且排除已取消的报名', async () => {
       service = await buildService();
       mockPrisma.hackathonRegistration.findMany.mockResolvedValue([
@@ -1185,6 +1201,7 @@ describe('HackathonsService', () => {
             bannerUrl: null,
             portraitBannerUrl: null,
             registrationFields: [],
+            submissions: [],
           },
         },
       ]);
@@ -1251,6 +1268,7 @@ describe('HackathonsService', () => {
             bannerUrl: null,
             portraitBannerUrl: null,
             registrationFields: [],
+            submissions: [],
           },
         },
       ]);

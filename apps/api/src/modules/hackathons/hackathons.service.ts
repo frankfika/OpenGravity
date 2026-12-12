@@ -2059,28 +2059,36 @@ export class HackathonsService {
             registrationFields: true,
             eventFormat: true,
             submissionConfig: true,
+            submissionDeadline: true,
+            submissions: { where: { userId, deletedAt: null }, select: { status: true } },
           },
         },
       },
     });
 
     const now = new Date();
-    return registrations.map((registration) => ({
-      id: registration.id,
-      hackathonId: registration.hackathonId,
-      status: registration.status,
-      registeredAt: registration.registeredAt,
-      checkedInAt: registration.checkedInAt,
-      answers: registration.answers,
-      formSnapshot: registration.formSnapshot,
-      reviewStatus: registration.reviewStatus,
-      reviewNote: registration.reviewNote,
-      reviewedAt: registration.reviewedAt,
-      hackathon: {
-        ...registration.hackathon,
-        status: this.effectiveStatus(registration.hackathon, now),
-      },
-    }));
+    return registrations.map((registration) => {
+      const { submissions, ...event } = registration.hackathon;
+      const submissionState = submissions.some(item => item.status !== 'draft')
+        ? 'submitted' : submissions.length ? 'draft' : 'none';
+      return {
+        submissionState,
+        id: registration.id,
+        hackathonId: registration.hackathonId,
+        status: registration.status,
+        registeredAt: registration.registeredAt,
+        checkedInAt: registration.checkedInAt,
+        answers: registration.answers,
+        formSnapshot: registration.formSnapshot,
+        reviewStatus: registration.reviewStatus,
+        reviewNote: registration.reviewNote,
+        reviewedAt: registration.reviewedAt,
+        hackathon: {
+          ...event,
+          status: this.effectiveStatus(registration.hackathon, now),
+        },
+      };
+    });
   }
 
   /**

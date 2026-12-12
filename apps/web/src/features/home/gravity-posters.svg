@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <!-- Each artwork has a landscape and portrait crop. The same IDs are used for editor previews. -->
+  <view id="rag" viewBox="0 175 800 450"/>
+  <view id="rag-portrait" viewBox="100 0 600 800"/>
+  <view id="agent" viewBox="800 175 800 450"/>
+  <view id="agent-portrait" viewBox="900 0 600 800"/>
+  <view id="llm" viewBox="1600 175 800 450"/>
+  <view id="llm-portrait" viewBox="1700 0 600 800"/>
+  <view id="multimodal" viewBox="2400 175 800 450"/>
+  <view id="multimodal-portrait" viewBox="2500 0 600 800"/>
+  <view id="finetune" viewBox="3200 175 800 450"/>
+  <view id="finetune-portrait" viewBox="3300 0 600 800"/>
+  <view id="edu" viewBox="4000 175 800 450"/>
+  <view id="edu-portrait" viewBox="4100 0 600 800"/>
+  <defs>
+    <linearGradient id="ice" x2=".9" y2=".7">
+      <stop stop-color="#f7f6ff"/><stop offset=".5" stop-color="#d8deff"/><stop offset="1" stop-color="#c0b7f7"/>
+    </linearGradient>
+    <linearGradient id="blush" x2=".9" y2=".8">
+      <stop stop-color="#d1ceff"/><stop offset=".54" stop-color="#f4e5ff"/><stop offset="1" stop-color="#e6c4fa"/>
+    </linearGradient>
+    <linearGradient id="glass" x1=".1" x2=".9" y2=".85">
+      <stop stop-color="#a89afa"/><stop offset=".2" stop-color="#7046ea"/><stop offset=".32" stop-color="#dcc5ff"/>
+      <stop offset=".36" stop-color="#fff"/><stop offset=".4" stop-color="#c4b1f9"/><stop offset=".58" stop-color="#7653f4"/>
+      <stop offset=".77" stop-color="#4836ab"/><stop offset=".95" stop-color="#ad97ff"/><stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <radialGradient id="orb" cx=".3" cy=".22" r=".81">
+      <stop stop-color="white"/><stop offset=".15" stop-color="#dedaff"/><stop offset=".4" stop-color="#af97ff"/>
+      <stop offset=".66" stop-color="#7453ed"/><stop offset=".87" stop-color="#4425a4"/><stop offset="1" stop-color="#b699ff"/>
+    </radialGradient>
+    <radialGradient id="shadow"><stop stop-color="#462bbf" stop-opacity=".38"/><stop offset="1" stop-color="#553ed1" stop-opacity="0"/></radialGradient>
+    <g id="sky">
+      <rect width="800" height="800"/>
+      <g fill="none" stroke="white" stroke-width="2" opacity=".76">
+        <ellipse cx="400" cy="370" rx="440" ry="105" transform="rotate(-14 400 370)"/>
+        <ellipse cx="400" cy="390" rx="450" ry="180" transform="rotate(13 400 390)"/>
+      </g>
+      <ellipse cx="405" cy="578" rx="210" ry="34" fill="url(#shadow)"/>
+      <circle cx="165" cy="516" r="21" fill="url(#orb)"/>
+      <circle cx="630" cy="242" r="14" fill="url(#orb)"/>
+      <path d="M615 435l6 21 21 6-21 6-6 21-6-21-21-6 21-6zM197 305l4 15 15 4-15 4-4 15-4-15-15-4 15-4z" fill="white"/>
+    </g>
+    <rect id="sheet" x="-115" y="-115" width="230" height="230" rx="32" transform="scale(1 .56) rotate(45)" fill="url(#glass)" stroke="white" stroke-width="3"/>
+    <ellipse id="ring" rx="180" ry="70" fill="none" stroke="url(#glass)" stroke-width="31"/>
+    <rect id="wave" width="40" x="-20" y="-110" height="220" rx="20" fill="url(#glass)"/>
+  </defs>
+  <use xlink:href="#sky" fill="url(#ice)"/>
+  <g transform="translate(400 395) rotate(-8)">
+    <use xlink:href="#sheet" y="70"/><use xlink:href="#sheet" y="16"/><use xlink:href="#sheet" y="-38"/>
+    <circle cy="-98" r="64" fill="url(#orb)"/>
+  </g>
+  <use xlink:href="#sky" x="800" fill="url(#blush)"/>
+  <g transform="translate(1200 396) rotate(-28)">
+    <use xlink:href="#ring"/><use xlink:href="#ring" transform="rotate(60)"/><use xlink:href="#ring" transform="rotate(120)"/>
+    <circle r="58" fill="url(#orb)"/>
+  </g>
+  <use xlink:href="#sky" x="1600" fill="url(#ice)"/>
+  <g transform="translate(2000 390) rotate(-23)">
+    <use xlink:href="#ring"/>
+    <circle r="135" fill="url(#orb)"/>
+    <path d="M-180 0a180 70 0 0 0 360 0" fill="none" stroke="url(#glass)" stroke-width="31"/>
+    <circle cx="-144" cy="-88" r="32" fill="url(#orb)"/>
+  </g>
+  <use xlink:href="#sky" x="2400" fill="url(#blush)"/>
+  <g transform="translate(2800 390) rotate(13)">
+    <use xlink:href="#wave" transform="translate(-156) scale(1 .4)"/><use xlink:href="#wave" x="-104"/>
+    <use xlink:href="#wave" transform="translate(-52) scale(1 1.4)"/><use xlink:href="#wave" transform="scale(1 .72)"/>
+    <use xlink:href="#wave" transform="translate(52) scale(1 1.1)"/><use xlink:href="#wave" x="104"/>
+    <use xlink:href="#wave" transform="translate(156) scale(1 .5)"/>
+  </g>
+  <use xlink:href="#sky" x="3200" fill="url(#ice)"/>
+  <g transform="translate(3600 390) rotate(52) scale(.76)">
+    <use xlink:href="#ring" y="-96"/><use xlink:href="#ring" y="-48"/><use xlink:href="#ring"/>
+    <use xlink:href="#ring" y="48"/><use xlink:href="#ring" y="96"/>
+  </g>
+  <use xlink:href="#sky" x="4000" fill="url(#blush)"/>
+  <g transform="translate(4400 385) rotate(16)">
+    <circle cy="48" cx="-70" r="83" fill="url(#orb)"/><circle cy="-70" cx="46" r="99" fill="url(#orb)"/>
+    <circle cy="93" cx="90" r="58" fill="url(#orb)"/>
+  </g>
+</svg>

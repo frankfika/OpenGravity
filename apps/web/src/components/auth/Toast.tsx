@@ -93,10 +93,10 @@ const VARIANT_ICON: Record<ToastVariant, ReactNode> = {
 };
 
 const VARIANT_CLASS: Record<ToastVariant, string> = {
-  success: 'border-success-500/30 bg-success-100 text-success-700',
+  success: 'border-brand-300 bg-brand-50 text-brand-900',
   error: 'border-danger-500/30 bg-danger-100 text-danger-700',
   warning: 'border-warning-500/30 bg-warning-100 text-warning-700',
-  info: 'border-info-500/30 bg-info-100 text-info-700',
+  info: 'border-neutral-200 bg-neutral-0 text-neutral-900',
 };
 
 function ToastViewport({
@@ -110,7 +110,7 @@ function ToastViewport({
   return (
     <div
       aria-live="polite"
-      className="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] sm:w-96 pointer-events-none"
+      className="fixed bottom-24 md:bottom-6 right-4 z-[100] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] sm:w-96 pointer-events-none"
     >
       {toasts.map((t) => (
         <div

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { BrandContext } from '../../lib/brand';
+import { useContext, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Seo } from '../../components/Seo';
@@ -87,6 +88,7 @@ export function buildInquiryPrefill(
 }
 
 export function EnterprisePage() {
+  const brand = useContext(BrandContext);
   const [searchParams] = useSearchParams();
   const user = useAuthStore((state) => state.user);
   const [form, setForm] = useState<InquiryForm>(() => buildInquiryPrefill(searchParams, user));
@@ -158,7 +160,7 @@ export function EnterprisePage() {
   const heroSub = pickPage(entPages, 'hero.sub', 'zh-CN', t('enterprise.sub.hero', '1v1 咨询 + 定制化课程路径。从战略对齐到实战交付,我们与你的团队并肩作战,把 AI 真正变成生产力。'));
   const heroCtaPrimary = pickPage(entPages, 'hero.cta_primary', 'zh-CN', t('enterprise.cta.primary', 'Book 1v1 Consultation'));
   const heroCtaSecondary = pickPage(entPages, 'hero.cta_secondary', 'zh-CN', t('enterprise.cta.secondary', 'View Cases'));
-  const heroLines = heroHeadline.split('\n');
+  const heroLines = heroHeadline.replace('SecondPlanet', brand).split('\n');
   // 向下滚 → 收起顶部 hero, 向上滚 → 展开 (iOS Safari / Twitter 风格)
   const { ref: heroRef, isCollapsed } = useCollapsibleHero<HTMLElement>({ threshold: 120 });
   // Method copy
@@ -246,7 +248,7 @@ export function EnterprisePage() {
       <section
         ref={heroRef}
         className={cn(
-          'border-b border-neutral-200/80 bg-neutral-0 text-neutral-900 overflow-hidden transition-[max-height,opacity] duration-300 ease-out',
+          'og-band text-neutral-900 overflow-hidden transition-[max-height,opacity] duration-300 ease-out',
           isCollapsed ? 'max-h-0 opacity-0' : 'max-h-[1200px] opacity-100',
         )}
         aria-hidden={isCollapsed}
@@ -473,7 +475,7 @@ export function EnterprisePage() {
                     <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-neutral-0 border border-neutral-200/80 text-brand-700">
                       <Building2 className="w-4 h-4" />
                     </span>
-                    <span>SecondPlanet · {addressCities.join(' · ')}</span>
+                    <span>{brand} · {addressCities.join(' · ')}</span>
                   </div>
                 ) : null}
               </div>

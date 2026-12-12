@@ -1387,6 +1387,7 @@ export function PlatformLearningContainer({ courseId: routeCourseId, lessonId: r
     mutationFn: (lessonId: string) => progressApi.completeLesson(lessonId),
     onSuccess: async (data, lessonId) => {
       queryClient.invalidateQueries({ queryKey: ['dashboard-progress'] });
+      queryClient.invalidateQueries({ queryKey: ['learning-home'] });
       queryClient.invalidateQueries({ queryKey: ['my-progress'] });
       // P1-5: 积分 / 徽章的余额页也要跟着刷新, 否则用户点完完成去「我的积分」
       // 看到的还是旧数字。

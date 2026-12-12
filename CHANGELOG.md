@@ -6,6 +6,16 @@
 
 ---
 
+## v1.14.0 (2026-12-13) · OpenGravity
+
+OpenGravity brings courses, events, and community resources together. Returning learners can resume a lesson or work on a hackathon submission from the homepage. Participants can switch between their submissions, event details, and announcements. Deploy the web app and API together. No new database migration is required.
+
+- 全站统一导航和配色。已报名用户默认看到「我的参赛」，活动详情和公告独立展示，报名管理折叠在海报下方。
+
+- 发现页整合课程、近期活动和社区资源。运营可在「首页与发现」编辑公开项目、榜单、导师、联盟、生态企业与基金。
+- 登录后按截止时间、课程进度和报名状态推荐一个下一步。「我的」集中展示学习、报名和作品入口，切换账号时清除助手草稿。
+- 修复继续学习跳到已完成或隐藏课时、CMS 首次写入 JSON 被校验拒绝的问题。个人报名增加作品状态摘要，沿用现有数据表。
+
 ## v1.13.2 (2026-11-30)
 
 ### Fixed — 强调色档次回到可当文字用的深一档（WCAG AA）

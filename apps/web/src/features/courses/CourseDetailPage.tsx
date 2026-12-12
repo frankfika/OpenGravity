@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { buttonClassName } from '../../components/ui/Button';
+import { BrandContext } from '../../lib/brand';
+import { useContext, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import {
@@ -145,7 +147,9 @@ function formatCourseLevel(level?: string): string {
   }
 }
 
+const joinClass = buttonClassName({ size: 'lg', className: 'w-full md:w-auto md:min-w-[200px]' });
 export function CourseDetailPage() {
+  const brand = useContext(BrandContext);
   const { id } = useParams<{ id: string }>();
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
@@ -270,6 +274,7 @@ export function CourseDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['points', 'me'] });
       queryClient.invalidateQueries({ queryKey: ['badges', 'me'] });
       queryClient.invalidateQueries({ queryKey: ['enrollments', 'me'] });
+      queryClient.invalidateQueries({ queryKey: ['learning-home'] });
 
       // P1-5: 积分 / 徽章庆祝提示(文案统一走 progressCelebration)
       celebrate(data);
@@ -384,7 +389,7 @@ export function CourseDetailPage() {
   return (
     <div className="bg-neutral-50 text-neutral-900 min-h-screen">
       <Seo
-        title={`${course.title} — SecondPlanet`}
+        title={course.title}
         description={course.description?.slice(0, 200) ?? ''}
         path={`/courses/${course.id}`}
         image={course.thumbnail}
@@ -396,7 +401,7 @@ export function CourseDetailPage() {
           description: course.description ?? '',
           provider: {
             '@type': 'Organization',
-            name: 'SecondPlanet',
+            name: brand,
             sameAs: window.location.origin,
           },
           educationalLevel: course.level,
@@ -418,7 +423,7 @@ export function CourseDetailPage() {
       />
 
       {/* 首屏：左封面 + 右标题 / 一行元信息 / 主报名按钮 */}
-      <section className="border-b border-neutral-200/80 bg-neutral-0">
+      <section className="og-band">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-5 pb-8 sm:pb-10">
           <Link
             to="/courses"
@@ -496,7 +501,7 @@ export function CourseDetailPage() {
                 {enrolled ? (
                   <Link
                     to={resumeLessonId ? `/dashboard/learning/${id}/lessons/${resumeLessonId}` : `/dashboard/learning/${id}`}
-                    className="inline-flex w-full md:w-auto md:min-w-[200px] h-11 items-center justify-center gap-2 rounded-full bg-neutral-900 text-neutral-0 px-6 font-semibold text-sm hover:bg-neutral-800 transition-colors"
+                    className={joinClass}
                   >
                     <CheckIcon className="w-4 h-4" /> 已报名，立即学习
                   </Link>
@@ -505,7 +510,7 @@ export function CourseDetailPage() {
                     href={course.externalUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex w-full md:w-auto md:min-w-[200px] h-11 items-center justify-center gap-2 rounded-full bg-neutral-900 text-neutral-0 px-6 font-semibold text-sm hover:bg-neutral-800 transition-colors"
+                    className={joinClass}
                   >
                     <span>前往学习</span>
                     <ArrowUpRight className="w-4 h-4" />
@@ -514,7 +519,7 @@ export function CourseDetailPage() {
                   <button
                     type="button"
                     onClick={() => setPurchaseOpen(true)}
-                    className="inline-flex w-full md:w-auto md:min-w-[200px] h-11 items-center justify-center gap-2 rounded-full bg-neutral-900 text-neutral-0 px-6 font-semibold text-sm hover:bg-neutral-800 transition-colors"
+                    className={joinClass}
                   >
                     <span>{isFree ? '免费加入学习' : `立即购买 ¥${course.price}`}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -522,7 +527,7 @@ export function CourseDetailPage() {
                 ) : (
                   <Link
                     to={`/auth/login?from=${encodeURIComponent(`/courses/${course.id}`)}`}
-                    className="inline-flex w-full md:w-auto md:min-w-[200px] h-11 items-center justify-center gap-2 rounded-full bg-neutral-900 text-neutral-0 px-6 font-semibold text-sm hover:bg-neutral-800 transition-colors"
+                    className={joinClass}
                   >
                     <span>登录后加入课程</span>
                     <ArrowRight className="w-4 h-4" />
@@ -535,7 +540,7 @@ export function CourseDetailPage() {
       </section>
 
       {/* Tabs bar */}
-      <section className="border-b border-neutral-200/80 bg-neutral-0 sticky top-14 sm:top-16 z-30">
+      <section className="border-b border-neutral-200/80 bg-neutral-0 og-toolstrip">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto scrollbar-hide">
           <Tabs<'overview' | 'syllabus' | 'instructors' | 'resources' | 'practices' | 'reviews'>
             value={safeTab}
@@ -714,7 +719,7 @@ export function CourseDetailPage() {
                         <button
                           type="button"
                           onClick={() => setActiveLesson(firstPlayableLesson)}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-neutral-900 text-neutral-0 px-4 text-xs font-semibold hover:bg-neutral-800 transition-colors"
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-4 text-xs font-semibold hover:bg-brand-900 transition-colors"
                         >
                           <PlayCircle className="w-3.5 h-3.5" />
                           <span>开始学习第一节</span>
@@ -974,14 +979,14 @@ export function CourseDetailPage() {
                   <button
                     type="button"
                     onClick={() => setPurchaseOpen(true)}
-                    className="inline-flex h-10 items-center rounded-full bg-neutral-900 text-neutral-0 px-6 text-sm font-semibold hover:bg-neutral-800 transition-colors"
+                    className="inline-flex h-10 items-center rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-6 text-sm font-semibold hover:bg-brand-900 transition-colors"
                   >
                     {isFree ? '免费加入学习' : `立即购买 ¥${course.price}`}
                   </button>
                 ) : (
                   <Link
                     to={`/auth/login?from=${encodeURIComponent(`/courses/${course.id}`)}`}
-                    className="inline-flex h-10 items-center rounded-full bg-neutral-900 text-neutral-0 px-6 text-sm font-semibold hover:bg-neutral-800 transition-colors"
+                    className="inline-flex h-10 items-center rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-6 text-sm font-semibold hover:bg-brand-900 transition-colors"
                   >
                     登录后解锁
                   </Link>
@@ -1048,7 +1053,7 @@ export function CourseDetailPage() {
                         {!user ? (
                           <Link
                             to={`/auth/login?from=${encodeURIComponent(`/courses/${course.id}`)}`}
-                            className="inline-flex h-9 items-center rounded-full bg-neutral-900 text-neutral-0 px-4 text-xs font-semibold hover:bg-neutral-800 transition-colors"
+                            className="inline-flex h-9 items-center rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-4 text-xs font-semibold hover:bg-brand-900 transition-colors"
                           >
                             登录后开始
                           </Link>
@@ -1057,7 +1062,7 @@ export function CourseDetailPage() {
                             type="button"
                             onClick={() => startPracticeMutation.mutate(project.id)}
                             disabled={startPracticeMutation.isPending}
-                            className="inline-flex h-9 items-center rounded-full bg-neutral-900 text-neutral-0 px-4 text-xs font-semibold hover:bg-neutral-800 transition-colors disabled:opacity-50"
+                            className="inline-flex h-9 items-center rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-4 text-xs font-semibold hover:bg-brand-900 transition-colors disabled:opacity-50"
                           >
                             开始实践
                           </button>
@@ -1276,7 +1281,7 @@ function ReviewsSection({
               <button
                 type="submit"
                 disabled={creating.isPending || content.trim().length < 5}
-                className="w-full rounded-full bg-neutral-900 text-neutral-0 text-xs font-semibold py-2.5 hover:bg-neutral-800 transition-colors disabled:opacity-50"
+                className="w-full rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 text-xs font-semibold py-2.5 hover:bg-brand-900 transition-colors disabled:opacity-50"
               >
                 {creating.isPending ? '提交中…' : '提交评价'}
               </button>

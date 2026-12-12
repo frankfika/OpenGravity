@@ -24,7 +24,7 @@ describe('AboutPage', () => {
   it('渲染 Hero 标题与介绍', () => {
     renderAbout();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('让 AI 时代的能力');
-    expect(screen.getByText(/面向个人与组织的 AI 学习平台/)).toBeInTheDocument();
+    expect(screen.getByText(/OpenGravity 连接学习者、开发者和开源社区/)).toBeInTheDocument();
   });
 
   it('渲染三条理念卡片', () => {

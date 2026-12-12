@@ -22,6 +22,9 @@ const publicPages = [
   '/courses',
   '/degrees',
   '/hackathons',
+  '/discover/project',
+  '/discover/event',
+  '/discover/fund',
   '/enterprise',
   '/about',
   '/instructors',
@@ -98,10 +101,8 @@ async function login(page: Page, email: string, password: string) {
   await page.getByLabel(/^密码/).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: RENDER_TIMEOUT });
-  // 登录落地页可能是新首页(自包含工作区,不渲染全站 header),个人中心
-  // 入口只在带 Layout header 的页面出现 — 先去课程页再断言。
   await page.goto('/courses');
-  await expect(page.getByRole('link', { name: /个人中心/ })).toBeVisible({ timeout: RENDER_TIMEOUT });
+  await expect(page.getByRole('link', { name: '我的学习与报名' })).toBeVisible({ timeout: RENDER_TIMEOUT });
 
   const token = await page.evaluate(() => sessionStorage.getItem('aicourse.accessToken'));
   if (token) sessionTokens.set(email, token);
@@ -140,10 +141,9 @@ test.describe('全前端页面健康检查', () => {
   // 30 秒 test timeout —— 那是预算不足,不是页面有问题,给足时间让断言能判定。
   test.describe.configure({ timeout: 360_000 });
 
-  test('所有公开静态页均可渲染且无横向溢出', async ({ page, isMobile }) => {
+  test('所有公开静态页均可渲染且无横向溢出', async ({ page }) => {
     for (const path of publicPages) {
-      // 移动端正版首页无 heading(单栏对话视图),放宽 heading 断言
-      await test.step(path, () => assertPageHealthy(page, path, { requireHeading: !(isMobile && path === '/') }));
+      await test.step(path, () => assertPageHealthy(page, path));
     }
   });
 
@@ -173,17 +173,14 @@ test.describe('全前端页面健康检查', () => {
     }
   });
 
-  test('学员个人中心与所有关联子页可达', async ({ page, isMobile }) => {
+  test('学员个人中心与所有关联子页可达', async ({ page }) => {
     await login(page, studentEmail, studentPassword);
 
-    if (isMobile) {
-      // 新首页的「我的」入口是打开画布 me 视图的按钮(不再跳转 /profile),
-      // 直接访问目标页 —— 导航路径本身不是本用例的验证点。
-      await page.goto('/profile');
-      await expect(page).toHaveURL(/\/profile$/);
-    }
-
-    await page.goto('/profile');
+    await page.goto('/');
+    await page.getByRole('banner').getByRole('link', { name: '我的学习与报名' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.getByRole('link', { name: '个人资料' }).click();
+    await expect(page).toHaveURL(/\/profile$/);
     await expect(page.getByRole('heading', { name: '我的空间' })).toBeVisible({ timeout: RENDER_TIMEOUT });
     const profileLinks = await page.locator('a[href]').evaluateAll((links) =>
       links.map((link) => (link as HTMLAnchorElement).getAttribute('href')),

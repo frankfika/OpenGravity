@@ -1,3 +1,4 @@
+import { useBrandName } from '../../../lib/brand';
 /**
  * CertificateDetailPage — P1-8 证书详情
  *
@@ -27,6 +28,7 @@ import { cn } from '../../../lib/cn';
 import { getCertificateTypeMeta } from '../../../lib/certificateMeta.tsx';
 
 export function CertificateDetailPage() {
+  const brand = useBrandName();
   const { id = '' } = useParams<{ id: string }>();
   const { showToast } = useToast();
   const certRef = useRef<HTMLDivElement>(null);
@@ -144,7 +146,7 @@ export function CertificateDetailPage() {
                   <Award className="w-5 h-5" />
                 </div>
                 <span className="text-sm font-mono tracking-[0.2em] uppercase font-semibold">
-                  SecondPlanet
+                  {brand}
                 </span>
               </div>
 

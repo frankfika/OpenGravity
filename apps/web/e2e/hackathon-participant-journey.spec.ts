@@ -197,7 +197,13 @@ test.describe.serial('黑客松学员主链路: 报名 → 提交作品', () => 
 
     await gotoStable(page, `/hackathons/${hackathonId}`);
     // 详情页的报名入口文案是「报名参赛」(登录态渲染成 button, 未登录才是 Link)
-    await page.getByRole('button', { name: '报名参赛', exact: true }).click();
+    const register = page.getByRole('button', { name: '报名参赛', exact: true });
+    const brand = await page.evaluate(() => {
+      const rgb = getComputedStyle(document.documentElement).getPropertyValue('--brand-700-rgb');
+      return 'rgb(' + rgb.trim().split(/\s+/).join(', ') + ')';
+    });
+    await expect(register).toHaveCSS('background-color', brand);
+    await register.click();
     await expect(page.getByText(`报名 · ${TITLE}`)).toBeVisible();
 
     // 表单控件用无障碍名定位(不依赖 DOM 结构)。
@@ -207,10 +213,33 @@ test.describe.serial('黑客松学员主链路: 报名 → 提交作品', () => 
       .getByRole('radiogroup', { name: '参赛赛道' })
       .getByRole('radio', { name: ANSWERS.f_track })
       .click();
-    await page.getByRole('button', { name: '确认报名' }).click();
+    const confirm = page.getByRole('button', { name: '确认报名' });
+    await expect(confirm).toHaveCSS('background-color', brand);
+    await expect(page.getByRole('dialog')).toContainText('报名截止');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await confirm.click();
 
     // UI 反馈: 报名即通过, 直接给出成功态
-    await expect(page.getByText('报名成功')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('已报名', { exact: true })).toBeVisible({ timeout: 15_000 });
+
+    await expect(page.getByRole('link', { name: '我的参赛' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByText(/报名截止/)).toHaveCount(0);
+    await expect(page.getByText(/作品提交截止/)).toBeVisible();
+    await expect(page.getByRole('button', { name: '取消报名', exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: '活动详情' }).click();
+    await expect(page.getByRole('heading', { name: '活动说明' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '新建作品' })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('link', { name: '活动详情' })).toHaveAttribute('aria-current', 'page');
+    await page.getByRole('button', { name: '查看报名信息' }).click();
+    await expect(page.getByText(ANSWERS.f_project, { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: '我的报名', exact: true }).click();
+    const card = page.locator('article').filter({ hasText: TITLE });
+    await expect(card.getByRole('link', { name: '准备参赛作品' })).toHaveAttribute(
+      'href', `/hackathons/${hackathonId}?tab=participation`,
+    );
+    await card.getByRole('link', { name: '准备参赛作品' }).click();
+    await expect(page.getByRole('button', { name: /新建作品/ })).toBeVisible();
 
     // 落库断言(管理员视角读报名列表): 答案不能丢、不能被改写
     const adminContext = await page.context().browser()!.newContext();
@@ -270,6 +299,8 @@ test.describe.serial('黑客松学员主链路: 报名 → 提交作品', () => 
     const work = submissions.find((item) => item.title === WORK_TITLE);
     expect(work, '作品应已落库').toBeTruthy();
     expect(work!.status, '新建作品应为草稿(未提交)').toBe('draft');
+    await page.getByRole('banner').getByRole('link', { name: '我的学习与报名' }).click();
+    await expect(page.locator('article').filter({ hasText: TITLE }).getByText('继续编辑草稿')).toBeVisible();
   });
 
   test('提交作品后状态变已提交; 进入评审态后编辑与提交入口消失', async ({ page }) => {

@@ -64,26 +64,28 @@ export function AdminHackathonPeoplePage() {
         }
       />
 
-      <div className="sticky top-16 z-10 mb-5 bg-neutral-0 pt-2">
-        <Tabs
-          value={tab}
-          onChange={handleTabChange}
-          ariaLabel="活动数据"
-          idPrefix="admin-hackathon-people"
-          items={PEOPLE_TABS.map((item) => ({ ...item }))}
-          className="flex gap-1 overflow-x-auto border-b border-neutral-200/80"
-          itemClassName={(_, active) =>
-            `shrink-0 px-3.5 py-2.5 text-xs font-semibold flex items-center gap-1.5 border-b-2 transition-colors ${
-              active ? 'border-brand-700 text-brand-900' : 'border-transparent text-neutral-500 hover:text-neutral-900'
-            }`
-          }
-        />
-      </div>
+      {!isLoading && !isError && (
+        <div className="sticky top-16 z-10 mb-5 bg-neutral-0 pt-2">
+          <Tabs
+            value={tab}
+            onChange={handleTabChange}
+            ariaLabel="活动数据"
+            idPrefix="admin-hackathon-people"
+            items={PEOPLE_TABS.map((item) => ({ ...item }))}
+            className="flex gap-1 overflow-x-auto border-b border-neutral-200/80"
+            itemClassName={(_, active) =>
+              `shrink-0 px-3.5 py-2.5 text-xs font-semibold flex items-center gap-1.5 border-b-2 transition-colors ${
+                active ? 'border-brand-700 text-brand-900' : 'border-transparent text-neutral-500 hover:text-neutral-900'
+              }`
+            }
+          />
+        </div>
+      )}
 
       {isError ? (
         <QueryErrorState error={error} onRetry={refetch} title="加载黑客松信息失败" />
       ) : isLoading ? (
-        <div className="py-12 text-center text-sm text-neutral-500">加载中...</div>
+        <div role="status" className="py-12 text-center text-sm text-neutral-600">正在加载活动数据…</div>
       ) : (
         <>
           <TabPanel value={tab} tabKey="registrations" idPrefix="admin-hackathon-people">

@@ -9,7 +9,7 @@ const SECTIONS: LegalSection[] = [
     title: '适用范围',
     content: (
       <p>
-        本说明适用于 SecondPlanet 当前提供的课程浏览、账户登录、学习进度、笔记、评价、黑客松、AI 助手和证书验证功能。使用具体功能时，还应遵守页面展示的操作规则。
+        本说明适用于 OpenGravity（原 SecondPlanet）当前提供的课程浏览、账户登录、学习进度、笔记、评价、黑客松、AI 助手和证书验证功能。使用具体功能时，还应遵守页面展示的操作规则。
       </p>
     ),
   },

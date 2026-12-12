@@ -28,6 +28,7 @@
  *   "DTO → Prisma data" 的显式映射 —— 非法/多余字段一律丢弃 + warn, 不会再 500。
  */
 import {
+  IsDefined,
   IsString,
   IsOptional,
   IsNotEmpty,
@@ -93,6 +94,7 @@ export class CreateAppSettingDto {
   key: string;
 
   @ApiProperty({ description: 'JSON value (任意合法 JSON, ≤64KB, depth≤10)' })
+  @IsDefined()
   @TransformJsonField()
   valueJson: unknown;
 
@@ -133,6 +135,7 @@ export class CreateSiteSettingDto {
   key: string;
 
   @ApiProperty({ description: 'JSON value (任意合法 JSON, ≤64KB, depth≤10)' })
+  @IsDefined()
   @TransformJsonField()
   valueJson: unknown;
 
@@ -180,6 +183,7 @@ export class CreatePageSettingDto {
   key: string;
 
   @ApiProperty({ description: 'JSON value (任意合法 JSON, ≤64KB, depth≤10)' })
+  @IsDefined()
   @TransformJsonField()
   valueJson: unknown;
 

@@ -9,7 +9,7 @@ import { HackathonChannelBadge } from '../hackathons/HackathonChannelBadge';
 import {
   HACKATHON_PORTRAIT_POSTER_PRESETS,
   HACKATHON_POSTER_PRESETS,
-  isRealCoverImage,
+  posterImage, isRealCoverImage,
 } from '../home/WorkspaceCovers';
 import { useApiMutation } from '../../hooks/useApiMutation';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -182,7 +182,7 @@ function PosterSlotEditor({
       />
       {isRealCoverImage(value) ? (
         <div className={`${previewFrameClass} rounded-xl overflow-hidden border border-neutral-200 bg-neutral-100`}>
-          <img src={value} alt={previewAlt} className="w-full h-full object-cover" />
+          <img src={posterImage(value)} alt={previewAlt} className="w-full h-full object-cover" />
         </div>
       ) : (
         <div className={`${previewFrameClass} rounded-xl border border-dashed border-neutral-300 bg-neutral-100/70 flex items-center justify-center px-3 text-center text-[11px] text-neutral-500`}>

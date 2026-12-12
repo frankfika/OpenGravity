@@ -70,3 +70,4 @@ function registrationContactError(field, value) {
         return '请填写有效手机号或微信号（6–20 位，字母开头，可含数字、下划线或减号）';
     return null;
 }
+__exportStar(require("./discovery"), exports);

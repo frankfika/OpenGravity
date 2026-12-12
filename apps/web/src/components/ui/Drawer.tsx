@@ -65,7 +65,7 @@ export function Drawer({
         type="button"
         aria-label="关闭"
         onClick={onClose}
-        className="flex-1 bg-neutral-950/40 backdrop-blur-sm animate-in fade-in"
+        className="flex-1 bg-neutral-950/25 backdrop-blur-sm animate-in fade-in"
       />
       <div
         ref={drawerRef}
@@ -83,8 +83,8 @@ export function Drawer({
         style={{ width: `${width}px`, maxWidth: '100vw' }}
       >
         {(title || actions) && (
-          <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-neutral-200/80">
-            <div id={titleId} className="flex-1 min-w-0 text-base font-bold truncate">
+          <div className="og-dialog-title flex items-center justify-between gap-3">
+            <div id={titleId} className="og-star flex-1 min-w-0 text-lg font-bold leading-snug break-words">
               {title}
             </div>
             {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
@@ -93,7 +93,7 @@ export function Drawer({
               type="button"
               onClick={onClose}
               aria-label="关闭"
-              className="p-1.5 rounded-full text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 transition-colors"
+              className="p-3 rounded-full bg-neutral-0 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

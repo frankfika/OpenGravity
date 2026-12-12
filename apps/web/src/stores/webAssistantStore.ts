@@ -17,7 +17,7 @@
  *
  * 跟 authStore 关系:
  *   - 不读 user:点击 FAB 的登录态判断由 Layout / Drawer 各自做(用 useAuthStore)。
- *   - logout 时上层代码 reset() 清空 (Layout.handleLogout)。
+ *   - logout 时上层代码 reset() 清空 (authStore.clearAuth)。
  */
 import { create } from 'zustand';
 import type { ChatMessage } from '../lib/chatApi';

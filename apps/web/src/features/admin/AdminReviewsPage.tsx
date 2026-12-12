@@ -111,7 +111,7 @@ export function AdminReviewsPage() {
           }}
           className={`rounded-full px-4 py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
             showDeleted
-              ? 'bg-neutral-900 text-neutral-0 hover:bg-neutral-800'
+              ? 'bg-brand-700 text-ink-fg dark:text-neutral-950 hover:bg-brand-900'
               : 'border border-neutral-200 bg-neutral-0 text-neutral-700 hover:bg-neutral-50'
           }`}
         >

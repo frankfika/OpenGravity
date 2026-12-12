@@ -1,7 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, Edit3, FileCheck2, Plus } from 'lucide-react';
-import type { HackathonStatus, HackathonSubmissionConfig, SubmissionStatus } from '@secondplanet/shared-types';
+import { ArrowUpRight, Clock3, Edit3, FileCheck2, Plus } from 'lucide-react';
+import type {
+  HackathonStatus,
+  HackathonSubmissionConfig,
+  SubmissionStatus,
+} from '@secondplanet/shared-types';
 import { useAuthStore } from '../../stores/authStore';
 import { useApiMutation } from '../../hooks/useApiMutation';
 import { useToast } from '../../components/auth/Toast';
@@ -23,50 +27,63 @@ const SUBMISSION_STATUS_META: Record<SubmissionStatus, { label: string; classNam
 export function SubmissionSection({
   hackathonId,
   deadline,
-  embeddedInCanvas = false,
   submissionConfig,
   activityStatus,
 }: {
   hackathonId: string;
   deadline: string | Date;
-  embeddedInCanvas?: boolean;
   submissionConfig?: HackathonSubmissionConfig | null;
   activityStatus?: HackathonStatus;
 }) {
   const userId = useAuthStore((state) => state.user?.id);
   const [editor, setEditor] = useState<ParticipantSubmission | 'new' | null>(null);
 
-  const { data: submissions = [], isLoading, isError, error, refetch } = useQuery({
+  const {
+    data: submissions = [],
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['hackathon-submissions', hackathonId, userId],
     queryFn: () => participantApi.getMySubmissions(hackathonId),
   });
-  const invalidateKeys = [['hackathon-submissions', hackathonId], ['hackathon', hackathonId]];
+  const invalidateKeys = [
+    ['hackathons', 'my-registrations'],
+    ['hackathon-submissions', hackathonId],
+    ['hackathon', hackathonId],
+  ];
   const { showToast } = useToast();
   const savingRef = useRef(false);
   const saveMutation = useApiMutation({
-    mutationFn: ({ id, payload }: { id?: string; payload: SubmissionPayload }) => id
-      ? participantApi.updateSubmission(hackathonId, id, payload)
-      : participantApi.createSubmission(hackathonId, payload),
+    mutationFn: ({ id, payload }: { id?: string; payload: SubmissionPayload }) =>
+      id
+        ? participantApi.updateSubmission(hackathonId, id, payload)
+        : participantApi.createSubmission(hackathonId, payload),
     invalidateKeys,
     onSuccess: (_, { payload }) => {
       showToast(payload.status === 'submitted' ? '作品已提交参赛' : '草稿已保存', 'success');
       setEditor(null);
     },
-    onSettled: () => { savingRef.current = false; },
+    onSettled: () => {
+      savingRef.current = false;
+    },
   });
   const closed = Date.now() > new Date(deadline).getTime();
-  const disabled = submissionConfig?.enabled === false ||
-    activityStatus === 'cancelled' || activityStatus === 'finished' || activityStatus === 'judging';
+  const disabled =
+    submissionConfig?.enabled === false ||
+    activityStatus === 'cancelled' ||
+    activityStatus === 'finished' ||
+    activityStatus === 'judging';
   const canEdit = !closed && !disabled;
-  const hint = disabled
-    ? '作品提交已关闭，已有作品可继续查看。'
-    : closed
-      ? '提交已截止，作品现为只读状态。'
-      : submissions.some(submission => submission.status === 'draft')
-        ? '你有尚未提交的草稿，请完成内容并点击「提交作品」参加评审。'
-        : submissions.length > 0
-          ? '作品状态与评审结果会显示在下方，请留意主办方通知。'
-          : '创建作品后，可先保存草稿，也可直接提交参赛。';
+  const deadlineLabel = new Date(deadline).toLocaleString('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
   const save = (id: string | undefined, payload: SubmissionPayload) => {
     if (savingRef.current || !canEdit) return;
     savingRef.current = true;
@@ -75,7 +92,11 @@ export function SubmissionSection({
 
   const download = async (submissionId: string, index: number) => {
     try {
-      const { downloadUrl } = await participantApi.getSubmissionAttachmentUrl(hackathonId, submissionId, index);
+      const { downloadUrl } = await participantApi.getSubmissionAttachmentUrl(
+        hackathonId,
+        submissionId,
+        index,
+      );
       openDownload(downloadUrl);
     } catch (error) {
       showToast(extractErrorMessage(error), 'error');
@@ -83,64 +104,53 @@ export function SubmissionSection({
   };
 
   return (
-    <section
-      className={
-        embeddedInCanvas
-          ? 'space-y-4'
-          : 'rounded-xl border border-neutral-200 bg-neutral-0 overflow-hidden'
-      }
-      aria-labelledby="submission-section-title"
-    >
-      <div
-        className={
-          embeddedInCanvas
-            ? 'flex items-center justify-between gap-3'
-            : 'flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 px-5 py-4 sm:px-6'
-        }
-      >
-        <div>
-          <h2 id="submission-section-title" className={embeddedInCanvas ? 'text-sm font-bold text-neutral-900' : 'text-lg font-semibold tracking-tight text-neutral-900'}>参赛作品</h2>
-        </div>
-        {canEdit && !editor && !isLoading && !isError && (
-          <Button size="md" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} variant={submissions.length ? 'secondary' : 'primary'} onClick={() => setEditor('new')}>
+    <section aria-labelledby="submission-section-title" className="space-y-3 sm:space-y-5">
+      <h2 id="submission-section-title" className="sr-only">
+        参赛作品
+      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-2 text-xs sm:text-sm text-neutral-600">
+          <Clock3 size={16} aria-hidden="true" />
+          {disabled ? (
+            '作品提交已关闭，已有作品可继续查看。'
+          ) : closed ? (
+            '提交已截止，作品现为只读状态。'
+          ) : (
+            <span>
+              作品提交截止 · {deadlineLabel}
+              <span className="block sm:inline text-xs text-neutral-500">（北京时间）</span>
+            </span>
+          )}
+        </p>
+        {canEdit && submissions.length > 0 && !isLoading && !isError && (
+          <Button
+            size="sm"
+            leftIcon={<Plus size={15} aria-hidden="true" />}
+            variant="ghost"
+            onClick={() => setEditor('new')}
+          >
             新建作品
           </Button>
         )}
       </div>
-      <div className={embeddedInCanvas ? '' : 'p-6'}>
-        <p className="mb-4 text-xs text-neutral-600">{hint}</p>
-        {embeddedInCanvas && editor && canEdit ? (
-          <div className="mb-4 rounded-2xl border border-brand-300/70 bg-neutral-50/70">
-            <div className="flex items-center justify-between px-4 pt-4">
-              <h3 className="text-sm font-semibold text-neutral-900">
-                {editor === 'new' ? '新建参赛作品' : '编辑作品'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditor(null)}
-                className="text-xs text-neutral-500 hover:text-neutral-800"
-              >
-                取消
-              </button>
-            </div>
-            <SubmissionEditor
-              key={editor === 'new' ? 'new' : editor.id}
-              submission={editor === 'new' ? null : editor}
-              saving={saveMutation.isPending}
-              onSave={save}
-              config={submissionConfig}
-              onDownload={download}
-              onCancel={() => setEditor(null)}
-            />
-          </div>
-        ) : null}
-
-        {isLoading ? <p className="text-sm text-neutral-600">加载作品中…</p> : isError ? (
+      <div>
+        {isLoading ? (
+          <p className="text-sm text-neutral-600">加载作品中…</p>
+        ) : isError ? (
           <QueryErrorState error={error} onRetry={refetch} title="作品加载失败" />
         ) : submissions.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-neutral-300 p-8 text-center">
+          <div className="rounded-2xl bg-neutral-50 p-8 text-center">
             <FileCheck2 className="mx-auto mb-3 w-6 h-6 text-brand-900" />
             <p className="text-sm text-neutral-600">还没有参赛作品。</p>
+            {canEdit && (
+              <Button
+                className="mt-4"
+                leftIcon={<Plus size={16} aria-hidden="true" />}
+                onClick={() => setEditor('new')}
+              >
+                新建作品
+              </Button>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -151,67 +161,87 @@ export function SubmissionSection({
               };
               const isSubmissionEditable = submission.status === 'draft' || submission.status === 'submitted';
               return (
-              <article key={submission.id} className="rounded-2xl border border-neutral-200 bg-neutral-0 p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <span className={`inline-block rounded-full px-3 py-0.5 text-xs font-semibold ${statusMeta.className}`}>
-                      {statusMeta.label}
-                    </span>
-                    <h3 className="mt-3 text-xl font-semibold tracking-tight text-neutral-900">{submission.title}</h3>
+                <article
+                  key={submission.id}
+                  className="rounded-2xl bg-neutral-50 p-4 sm:p-6 [overflow-wrap:anywhere]"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <h3 className="text-lg sm:text-xl font-semibold tracking-tight text-neutral-900">
+                        {submission.title}
+                      </h3>
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusMeta.className}`}
+                      >
+                        {statusMeta.label}
+                      </span>
+                    </div>
+                    {canEdit && isSubmissionEditable && (
+                      <Button
+                        size="sm"
+                        leftIcon={<Edit3 className="h-3.5 w-3.5" aria-hidden="true" />}
+                        variant={submission.status === 'draft' ? 'primary' : 'secondary'}
+                        onClick={() => setEditor(submission)}
+                      >
+                        {submission.status === 'draft' ? '继续编辑并提交' : '编辑作品'}
+                      </Button>
+                    )}
                   </div>
-                  {canEdit && isSubmissionEditable && (
-                    <Button size="sm" leftIcon={<Edit3 className="h-3.5 w-3.5" aria-hidden="true" />} variant={submission.status === 'draft' ? 'primary' : 'secondary'} onClick={() => setEditor(submission)}>
-                      {submission.status === 'draft' ? '继续编辑并提交' : '编辑作品'}
-                    </Button>
-                  )}
-                </div>
-                {submission.status === 'submitted' && (
-                  <p className="mt-3 border-l-2 border-brand-500 pl-3 text-xs leading-relaxed text-neutral-600">
-                    {canEdit ? '作品已正式提交。截止前可编辑内容，后续评审结果将在这里更新。' : '作品已正式提交，请留意主办方通知与后续评审结果。'}
+                  <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-neutral-700">
+                    {submission.description}
                   </p>
-                )}
-                <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-neutral-700">{submission.description}</p>
-                <SubmissionLinks submission={submission} />
-                {!!submission.attachments?.length && (
-                  <ul className="mt-4 rounded-xl border border-neutral-200 divide-y divide-neutral-200 bg-neutral-0">
-                    {submission.attachments?.map((file, index) => (
-                      <li key={file.key} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
-                        <span className="truncate">{file.name}</span>
-                        <button type="button" onClick={() => download(submission.id, index)} className="shrink-0 font-semibold text-brand-900 underline underline-offset-2">下载附件</button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </article>
+                  <SubmissionLinks submission={submission} />
+                  {!!submission.attachments?.length && (
+                    <ul className="mt-4 rounded-xl border border-neutral-200 divide-y divide-neutral-200 bg-neutral-0">
+                      {submission.attachments?.map((file, index) => (
+                        <li
+                          key={file.key}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                        >
+                          <span className="truncate">{file.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => download(submission.id, index)}
+                            className="shrink-0 font-semibold text-brand-900 underline underline-offset-2"
+                          >
+                            下载附件
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
               );
             })}
           </div>
         )}
       </div>
-      {!embeddedInCanvas && (
-        <Drawer open={!!editor && canEdit} onClose={() => setEditor(null)} title={editor === 'new' ? '新建参赛作品' : '编辑作品'} width={640}>
-          {editor && canEdit && (
-            <SubmissionEditor
-              key={editor === 'new' ? 'new' : editor.id}
-              submission={editor === 'new' ? null : editor}
-              saving={saveMutation.isPending}
-              onSave={save}
-              config={submissionConfig}
-              onDownload={download}
-            />
-          )}
-        </Drawer>
-      )}
+      <Drawer
+        open={!!editor && canEdit}
+        onClose={() => setEditor(null)}
+        title={editor === 'new' ? '新建参赛作品' : '编辑作品'}
+        width={640}
+      >
+        {editor && canEdit && (
+          <SubmissionEditor
+            key={editor === 'new' ? 'new' : editor.id}
+            submission={editor === 'new' ? null : editor}
+            saving={saveMutation.isPending}
+            onSave={save}
+            config={submissionConfig}
+            onDownload={download}
+          />
+        )}
+      </Drawer>
     </section>
   );
 }
 
-function SubmissionEditor({ submission, saving, onSave, onDownload, onCancel, config }: {
+function SubmissionEditor({ submission, saving, onSave, onDownload, config }: {
   submission: ParticipantSubmission | null;
   saving: boolean;
   onSave: (id: string | undefined, payload: SubmissionPayload) => void;
   onDownload: (submissionId: string, index: number) => void;
-  onCancel?: () => void;
   config?: HackathonSubmissionConfig | null;
 }) {
   const [title, setTitle] = useState(submission?.title ?? '');
@@ -313,11 +343,6 @@ function SubmissionEditor({ submission, saving, onSave, onDownload, onCancel, co
         )}
         <Button type="submit" fullWidth isLoading={saving}>{submission?.status === 'submitted' ? '保存修改' : '提交作品'}</Button>
       </div>
-      {onCancel && (
-        <button type="button" onClick={onCancel} className="w-full py-1.5 text-xs font-medium text-neutral-500 hover:text-neutral-800">
-          收起编辑器
-        </button>
-      )}
     </form>
   );
 }

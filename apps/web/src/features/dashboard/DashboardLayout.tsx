@@ -1,23 +1,6 @@
-/**
- * DashboardLayout — P0-6 学习中心布局
- *
- * 顶部 nav:在 P0-5 Layout 基础上裁剪,只保留:
- *   - 返回课程列表(左)
- *   - 课程名 + 进度条(中,flex-1,sm+ 才显示进度条)
- *   - 主题切换(右,所有断点)
- *
- * 故意**不**包含:
- *   - 主导航链接(课程/学位/黑客松/企业) — dashboard 是 full-screen 沉浸式
- *   - mobile bottom tab — dashboard 是全屏学习体验,不适合弹 tab
- *   - FAB — 桌面 layout 的 FAB 是用来跳 /dashboard/learning 的;在 dashboard 内
- *     自身有 AI 助教右栏,不再需要 FAB
- *
- * 响应式:
- *   - < sm: 顶栏简化(只返回 + 课程名 + 主题)
- *   - sm+: 加进度条 + 学员信息(积分/等级)
- */
-import { Link, Outlet, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, GraduationCap, Bell, ShoppingBag, User as UserIcon } from 'lucide-react';
+import { useBrandName } from '../../lib/brand';
+import { Link, Outlet, useParams } from 'react-router-dom';
+import { ArrowLeft, GraduationCap } from 'lucide-react';
 import { Suspense, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { progressApi } from '../../lib/progressApi';
@@ -25,10 +8,9 @@ import { useAuthStore } from '../../stores/authStore';
 import api from '../../lib/api';
 
 export function DashboardLayout() {
-  const location = useLocation();
+  const brand = useBrandName();
   const params = useParams<{ courseId?: string }>();
   const user = useAuthStore((s) => s.user);
-  const inCoursePlayer = !!params.courseId || location.pathname.includes('/learning');
 
   const { data: courseFromUrl, error: courseFromUrlError } = useQuery({
     queryKey: ['course', params.courseId],
@@ -71,14 +53,14 @@ export function DashboardLayout() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <Link
-              to={inCoursePlayer ? '/dashboard' : '/'}
+              to="/dashboard"
               className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-neutral-600 hover:text-neutral-900 transition-colors shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>{inCoursePlayer ? '学习中心' : '返回首页'}</span>
+              <span>学习中心</span>
             </Link>
 
-            {inCoursePlayer && courseTitle && (
+            {courseTitle && (
               <div className="flex-1 min-w-0 max-w-md border-l border-neutral-200 pl-3">
                 <div className="flex items-center gap-1.5 text-xs text-neutral-700 truncate font-medium">
                   <GraduationCap className="w-3.5 h-3.5 shrink-0 text-brand-700" />
@@ -94,43 +76,7 @@ export function DashboardLayout() {
             )}
           </div>
 
-          <nav aria-label="学习中心导航" className="flex items-center gap-1 sm:gap-2 shrink-0">
-            <Link
-              to="/hackathons"
-              className="hidden sm:inline-flex px-3 py-1.5 rounded-full text-xs font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 transition-colors"
-            >
-              黑客松
-            </Link>
-            <Link
-              to="/courses"
-              className="hidden sm:inline-flex px-3 py-1.5 rounded-full text-xs font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 transition-colors"
-            >
-              课程
-            </Link>
-            <Link
-              to="/dashboard/notifications"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 transition-colors"
-              aria-label="通知中心"
-            >
-              <Bell className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">通知</span>
-            </Link>
-            <Link
-              to="/dashboard/orders"
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 transition-colors"
-              aria-label="我的订单"
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>订单</span>
-            </Link>
-            <Link
-              to="/profile"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-neutral-900 text-neutral-0 hover:bg-neutral-800 transition-colors"
-            >
-              <UserIcon className="w-3.5 h-3.5" />
-              <span>我的</span>
-            </Link>
-          </nav>
+          <Link to="/" className="og-star text-sm font-bold tracking-tight hover:text-brand-700">{brand}</Link>
         </div>
       </header>
 
