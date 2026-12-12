@@ -17,7 +17,7 @@ SecondPlanet is an AI-native learning and knowledge-exploration platform: person
 
 ## Release status
 
-The **v1.14.0** release introduces OpenGravity. Deploy the web app and API together. This release adds no database migration. See [CHANGELOG.md](./CHANGELOG.md) for details.
+The **v1.14.1** release introduces OpenGravity. Deploy the web app and API together. This release adds no database migration. See [CHANGELOG.md](./CHANGELOG.md) for details.
 
 Run `pnpm docs:check` to validate documentation links. See [Common commands](#common-commands) for tests and release checks.
 

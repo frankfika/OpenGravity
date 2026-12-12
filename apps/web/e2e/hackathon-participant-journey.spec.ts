@@ -226,11 +226,11 @@ test.describe.serial('黑客松学员主链路: 报名 → 提交作品', () => 
     await expect(page.getByText(/报名截止/)).toHaveCount(0);
     await expect(page.getByText(/作品提交截止/)).toBeVisible();
     await expect(page.getByRole('button', { name: '取消报名', exact: true })).toHaveCount(0);
-    await page.getByRole('link', { name: '活动详情' }).click();
-    await expect(page.getByRole('heading', { name: '活动说明' })).toBeVisible();
+    await page.getByRole('link', { name: '赛事介绍' }).click();
+    await expect(page.getByRole('heading', { name: '赛事介绍' })).toBeVisible();
     await expect(page.getByRole('button', { name: '新建作品' })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole('link', { name: '活动详情' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('link', { name: '赛事介绍' })).toHaveAttribute('aria-current', 'page');
     await page.getByRole('button', { name: '查看报名信息' }).click();
     await expect(page.getByText(ANSWERS.f_project, { exact: true })).toBeVisible();
     await page.getByRole('link', { name: '我的报名', exact: true }).click();

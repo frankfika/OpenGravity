@@ -99,7 +99,7 @@ export function HackathonPosterTicket({
   const registrations = hackathon._count?.registrations ?? 0;
   const detailHref = `/hackathons/${hackathon.id}`;
   const metaParts = [
-    `活动时间：${dateRange}`,
+    `比赛时间：${dateRange}`,
     formatHackathonLocation(hackathon),
     registrations > 0 ? `${registrations} 人已报名` : null,
   ].filter(Boolean);
@@ -114,7 +114,7 @@ export function HackathonPosterTicket({
       {/* 列表统一横版比例，移动端优先展示活动名称与报名动作。 */}
       <Link
         to={detailHref}
-        aria-label={`查看活动：${hackathon.title}`}
+        aria-label={`查看赛事：${hackathon.title}`}
         className="block relative aspect-[16/9] rounded-2xl overflow-hidden bg-brand-50"
       >
           <img
@@ -173,7 +173,7 @@ export function HackathonPosterTicket({
             </h3>
           </Link>
           <div className="mt-1.5">
-            <HackathonChannelBadge channel={hackathon.channel} />
+            {(isOpen || hackathon.channel === 'partner') && <HackathonChannelBadge channel={hackathon.channel} />}
           </div>
           {hackathon.tagline?.trim() && (
             <p className="mt-2 text-sm text-neutral-600 leading-relaxed line-clamp-2">

@@ -12,8 +12,8 @@ import { useWebAssistantStore } from '../../stores/webAssistantStore';
 import { useMyActivity } from '../dashboard/useMyActivity';
 import { nextAction } from '../dashboard/nextAction';
 import { useRegistrationClock } from '../hackathons/useRegistrationClock';
-import { ActivityList } from './ActivityList';
-import { categories, expired, useDiscovery } from './discovery';
+import { ActivityList, HackathonPreview } from './ActivityList';
+import { categories, eventFeed, expired, useDiscovery } from './discovery';
 import './HomePage.css';
 
 function Composer({ signedIn, projects }: { signedIn: boolean; projects: boolean }) {
@@ -168,14 +168,14 @@ function Featured({ entries, loading }: { entries: DiscoveryEntry[]; loading: bo
             : '从真实赛题中找到灵感')}
       </p>
       <b>
-        {project ? '探索项目' : course ? '查看课程' : '浏览活动'} <ArrowUpRight size={16} />
+        {project ? '探索项目' : course ? '查看课程' : '浏览黑客松'} <ArrowUpRight size={16} />
       </b>
       <img src="/images/open-gravity.webp" width="760" height="620" alt="" />
     </Link>
   );
 }
 
-function activitiesFirst(order: unknown) {
+function hackathonsFirst(order: unknown) {
   if (typeof order === 'string') {
     try {
       order = JSON.parse(order);
@@ -207,16 +207,25 @@ export function HomePage() {
   const { settings, entries } = useDiscovery();
   const headline = pickSite(settings.data, 'brand.hero.headline').trim();
   const title = !headline || /^与 AI 一起[,，]\s*构建未来$/.test(headline) ? '今天想做点什么？' : headline;
-  const first = activitiesFirst(settings.data?.['home.moduleOrder']);
+  const first = hackathonsFirst(settings.data?.['home.moduleOrder']);
   const feature = (
     <Panel title="本周精选">
       <Featured entries={entries} loading={settings.isPending} />
     </Panel>
   );
-  const activities = (
-    <Panel title="近期活动" more="/discover/event">
-      <ActivityList entries={entries} />
-    </Panel>
+  const now = useRegistrationClock();
+  const events = eventFeed(entries, now);
+  const schedule = (
+    <div className="space-y-8 min-w-0">
+      <Panel title="黑客松" more="/hackathons">
+        <HackathonPreview />
+      </Panel>
+      {events.length > 0 && (
+        <Panel title="近期活动" more="/discover/event">
+          <ActivityList feed={events.slice(0, 3)} now={now} />
+        </Panel>
+      )}
+    </div>
   );
   return (
     <div className="og-home">
@@ -244,8 +253,8 @@ export function HomePage() {
         />
       </section>
       <div className={'og-panels' + (first ? ' reverse' : '')}>
-        {first ? activities : feature}
-        {first ? feature : activities}
+        {first ? schedule : feature}
+        {first ? feature : schedule}
       </div>
     </div>
   );

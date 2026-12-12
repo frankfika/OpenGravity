@@ -44,7 +44,7 @@ interface RegistrationFlowProps {
 
 export function RegistrationFlow({ hackathon, open, onOpenChange, inviteToken }: RegistrationFlowProps) {
   useRegistrationClock();
-  const registerClass = buttonClassName({ size: 'lg', className: 'w-full md:w-auto md:min-w-[200px]' });
+  const registerClass = buttonClassName({ size: 'lg', className: 'w-full' });
   const user = useAuthStore((state) => state.user);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const {
@@ -116,27 +116,14 @@ export function RegistrationFlow({ hackathon, open, onOpenChange, inviteToken }:
               activeRegistration.status !== 'cancelled' ? () => setConfirmCancel(true) : undefined
             }
           />
-        ) : user ? (
-          <button
-            type="button"
-            disabled={closed || !openForRegistration}
-            onClick={() => onOpenChange(true)}
-            className={registerClass}
-          >
-            <span>
-              {!openForRegistration
-                ? '报名未开放'
-                : closed
-                  ? registrationClosedLabel(hackathon)
-                  : registration?.status === 'cancelled'
-                    ? '重新报名'
-                    : '报名参赛'}
-            </span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
         ) : closed || !openForRegistration ? (
-          <button type="button" disabled className={registerClass}>
-            <span>{!openForRegistration ? '报名未开放' : registrationClosedLabel(hackathon)}</span>
+          <p className="text-sm font-semibold text-neutral-700">
+            {!openForRegistration ? '报名未开放' : registrationClosedLabel(hackathon)}
+          </p>
+        ) : user ? (
+          <button type="button" onClick={() => onOpenChange(true)} className={registerClass}>
+            <span>{registration?.status === 'cancelled' ? '重新报名' : '报名参赛'}</span>
+            <ArrowRight className="w-4 h-4" />
           </button>
         ) : (
           <Link to={loginHref} className={registerClass}>

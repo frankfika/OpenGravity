@@ -21,13 +21,25 @@ export const categories = {
   fund: '基金支持',
 } satisfies Record<DiscoveryEntry['kind'], string>;
 
+// Existing CMS links may point back to a competition. Keep other published entries usable.
+export function isHackathonLink(href: string) {
+  const url = new URL(href, window.location.origin);
+  return (
+    (url.origin === window.location.origin || /^(www\.)?secondplanet\.cc$/i.test(url.hostname)) &&
+    /^\/hackathons(?:\/|$)/i.test(url.pathname)
+  );
+}
+
 export function useDiscovery() {
   const settings = useSiteSettings();
   const parsed = discoveryList.safeParse(settings.data?.[DISCOVERY_KEY] ?? []);
-  return { settings, entries: parsed.success ? parsed.data : [], invalid: !parsed.success };
+  const entries = parsed.success
+    ? parsed.data.filter((item) => item.kind !== 'event' || !isHackathonLink(item.href))
+    : [];
+  return { settings, entries, invalid: !parsed.success };
 }
 
-export function usePublicEvents(search = '') {
+export function usePublicHackathons(search = '') {
   const id = useAuthStore((s) => s.user?.id);
   return useQuery({
     queryKey: ['hackathons', 'public', id, search],
@@ -41,8 +53,8 @@ export function expired(entry: DiscoveryEntry, now: number) {
   return !!end && Date.parse(end) <= now;
 }
 
-export function eventFeed(events: HackathonListItem[], entries: DiscoveryEntry[], now: number) {
-  const calendar = events
+export function hackathonFeed(events: HackathonListItem[], now: number) {
+  return events
     .filter(
       (h) =>
         ['active', 'upcoming'].includes(h.status) &&
@@ -60,21 +72,24 @@ export function eventFeed(events: HackathonListItem[], entries: DiscoveryEntry[]
         priority: h.isFeatured ? (h.featuredOrder ?? 0) : Infinity,
         open,
       };
-    });
-  for (const entry of entries) {
-    if (entry.kind !== 'event' || !entry.startsAt || expired(entry, now)) continue;
-    if (calendar.some((row) => row.href.split('?')[0] === entry.href.split('?')[0])) continue;
-    calendar.push({
-      title: entry.title,
-      time: Date.parse(entry.startsAt),
-      info: entry.summary,
-      action: '查看活动',
-      href: entry.href,
-      priority: Infinity,
-      open: true,
-    });
-  }
-  return calendar.sort(
-    (a, b) => a.priority - b.priority || Number(b.open) - Number(a.open) || a.time - b.time,
-  );
+    })
+    .sort((a, b) => a.priority - b.priority || Number(b.open) - Number(a.open) || a.time - b.time);
+}
+
+export function eventFeed(entries: DiscoveryEntry[], now: number) {
+  return entries
+    .flatMap((entry) =>
+      entry.kind === 'event' && entry.startsAt && !expired(entry, now)
+        ? [
+            {
+              title: entry.title,
+              time: Date.parse(entry.startsAt),
+              info: entry.summary,
+              action: '查看活动',
+              href: entry.href,
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => a.time - b.time);
 }

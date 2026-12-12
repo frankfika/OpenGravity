@@ -4,7 +4,7 @@ import { DISCOVERY_KEY, discoveryList, type DiscoveryEntry } from '@secondplanet
 import api from '../../lib/api';
 import { useApiMutation } from '../../hooks/useApiMutation';
 import { Button } from '../../components/ui/Button';
-import { categories } from '../home/discovery';
+import { categories, isHackathonLink } from '../home/discovery';
 
 const path = '/api/v1/admin/cms/site-settings';
 const field = 'mt-1 w-full rounded-xl border border-neutral-200 px-3 py-2 text-sm bg-neutral-0';
@@ -64,13 +64,18 @@ export function DiscoverySettings() {
       setError('第 ' + (Number(issue.path[0]) + 1) + ' 条内容 · ' + issue.message);
       return;
     }
+    const misplaced = result.data.findIndex((item) => item.kind === 'event' && isHackathonLink(item.href));
+    if (misplaced !== -1) {
+      setError('第 ' + (misplaced + 1) + ' 条是黑客松链接，请在「黑客松管理」发布。');
+      return;
+    }
     save.mutate(result.data);
   }
   return (
     <fieldset disabled={save.isPending} className="min-w-0 space-y-4">
       <legend className="font-semibold">首页与发现</legend>
       <p className="text-sm text-neutral-600">
-        第一条有效项目作为本周精选。同一主题可关联项目、导师、企业与基金。只发布已获授权的公开信息，榜单请注明评选规则和来源。活动时间按本机时区填写。
+        第一条有效项目作为本周精选。同一主题可关联项目、导师、企业与基金。只发布已获授权的公开信息，榜单请注明评选规则和来源。近期活动用于分享会、工作坊等，时间按本机时区填写。赛事请在「黑客松管理」发布。
       </p>
       {rows.map((row, i) => (
         <div key={i} className="grid gap-3 rounded-2xl bg-neutral-0 p-5 text-sm sm:grid-cols-2">

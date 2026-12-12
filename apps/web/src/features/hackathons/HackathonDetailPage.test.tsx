@@ -133,10 +133,10 @@ describe('HackathonDetailPage 参赛区入口', () => {
     expect(await screen.findByRole('heading', { name: '参赛作品' })).toBeInTheDocument();
     expect(await screen.findByText('还没有参赛作品。')).toBeInTheDocument();
     expect(screen.queryByText(/报名截止/)).toBeNull();
-    expect(screen.queryByRole('heading', { name: '活动说明' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: '赛事介绍' })).toBeNull();
     expect(screen.queryByRole('link', { name: /公告/ })).toBeNull();
-    fireEvent.click(screen.getByRole('link', { name: '活动详情' }));
-    expect(await screen.findByRole('heading', { name: '活动说明' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: '赛事介绍' }));
+    expect(await screen.findByRole('heading', { name: '赛事介绍' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '参赛作品' })).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: '我的参赛' }));
     expect(await screen.findByRole('heading', { name: '参赛作品' })).toBeInTheDocument();
@@ -180,7 +180,7 @@ it('shows a closed notice instead of an external registration action after the d
   });
   vi.mocked(hackathonsApi.getMyRegistration).mockResolvedValue(null);
   renderWithProviders(<HackathonDetailPage />);
-  expect(await screen.findByText('报名已截止，请留意后续活动安排。')).toBeInTheDocument();
+  expect(await screen.findByText('报名已截止')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: '前往外部页面报名' })).toBeNull();
 });
 
@@ -201,4 +201,14 @@ describe('报名截止规则', () => {
     expect(screen.queryByRole('link', { name: '外部报名' })).toBeNull();
     expect(screen.queryByRole('button', { name: '报名参赛' })).toBeNull();
   });
+});
+
+it('没有公告和规则时收起导航，游客不能看到私人作品', async () => {
+  useAuthStore.setState({user: null});
+  renderWithProviders(<HackathonDetailPage />);
+  expect(await screen.findByText('一场用于测试的黑客松')).toBeVisible();
+  expect(screen.queryByRole('navigation', { name: '赛事导航' })).toBeNull();
+  expect(screen.getByRole('link', {name: '报名参赛'})).toHaveAttribute('href', expect.stringContaining('register%3D1'));
+  expect(hackathonsApi.getMyRegistration).not.toHaveBeenCalled();
+  expect(hackathonsApi.getMySubmissions).not.toHaveBeenCalled();
 });

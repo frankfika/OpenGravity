@@ -3,7 +3,7 @@ import { useRegistrationClock } from './useRegistrationClock';
 import { isHackathonRegistrationOpen } from './registrationAvailability';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { usePublicEvents } from '../home/discovery';
+import { usePublicHackathons } from '../home/discovery';
 import { ArrowRight } from 'lucide-react';
 import type { HackathonStatus } from '@secondplanet/shared-types';
 import { Seo } from '../../components/Seo';
@@ -19,7 +19,7 @@ type SimpleFilter = 'all' | 'open' | 'past';
 const SIMPLE_TABS: { key: SimpleFilter; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'open', label: '正在报名' },
-  { key: 'past', label: '往期活动' },
+  { key: 'past', label: '往期赛事' },
 ];
 
 const STATUS_PRIORITY: Record<HackathonStatus, number> = {
@@ -37,7 +37,7 @@ export function HackathonListPage() {
   const [activeTab, setActiveTab] = useState<SimpleFilter>('all');
   const { t } = useI18n();
 
-  const { data: hackathons, isLoading, isError, error, refetch } = usePublicEvents(search.trim());
+  const { data: hackathons, isLoading, isError, error, refetch } = usePublicHackathons(search.trim());
 
   const filteredHackathons = useMemo(() => {
     const list = (hackathons ?? []).filter((h) => {
@@ -67,7 +67,7 @@ export function HackathonListPage() {
     <div className="bg-neutral-50 text-neutral-900 min-h-screen">
       <Seo
         title="黑客松"
-        description="浏览 AI 黑客松活动，查看报名时间与要求，参与项目实践。"
+        description="浏览 AI 黑客松赛事，查看报名时间与要求，参与项目实践。"
         path="/hackathons"
       />
 

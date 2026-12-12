@@ -6,6 +6,12 @@
 
 ---
 
+## v1.14.1 (2026-12-13) · OpenGravity
+
+- 首页和发现页分开显示黑客松与普通活动。普通活动由运营单独发布，首页无活动时收起该栏。
+- 所有人都可分栏查看赛事介绍、规则与奖项和公告。报名状态与截止时间独立展示，已报名者默认进入「我的参赛」。
+- 后台编辑普通活动时提示误填的站内黑客松链接。沿用现有接口和数据表，无需迁移。
+
 ## v1.14.0 (2026-12-13) · OpenGravity
 
 OpenGravity brings courses, events, and community resources together. Returning learners can resume a lesson or work on a hackathon submission from the homepage. Participants can switch between their submissions, event details, and announcements. Deploy the web app and API together. No new database migration is required.

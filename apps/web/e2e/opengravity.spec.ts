@@ -132,6 +132,12 @@ test('运营发布前校验链接，发布后首页与搜索同步', async ({ pa
   await page.getByLabel('公开链接').fill('/dashboard');
   await page.getByRole('button', { name: '发布到前台' }).click();
   await expect(page.getByRole('alert')).toContainText('HTTPS');
+  await page.getByRole('combobox', { name: '类型', exact: true }).selectOption('event');
+  await page.getByLabel('活动时间', { exact: true }).fill('2099-10-01T12:00');
+  await page.getByLabel('公开链接').fill('/hackathons/weekend?tab=overview');
+  await page.getByRole('button', { name: '发布到前台' }).click();
+  await expect(page.getByRole('alert')).toContainText('黑客松管理');
+  await page.getByRole('combobox', { name: '类型', exact: true }).selectOption('project');
   await page.getByLabel('公开链接').fill('https://example.org/audio');
   await page.getByRole('button', { name: '发布到前台' }).click();
   await expect(page.getByText(/已发布，首页/)).toBeVisible();
@@ -201,4 +207,84 @@ test('主题只收录相关内容，过期基金不可跳转，品牌可覆盖',
   await logo.click();
   await expect(page.getByRole('search')).toBeVisible();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('普通活动与黑客松分别展示，活动页不依赖赛事接口', async ({ page }) => {
+  await fixture(page);
+  const talk = {
+    kind: 'event',
+    title: '社区分享会',
+    startsAt: '2099-06-01T12:00:00Z',
+    summary: '技术交流',
+    href: 'https://example.org/talk',
+  };
+  await page.route('**/api/v1/site-settings*', (route) =>
+    route.fulfill({
+      json: {
+        'home.discovery': [
+          talk,
+          { ...talk, title: '旧赛事链接', href: 'https://www.secondplanet.cc/hackathons/weekend?register=1' },
+        ],
+      },
+    }),
+  );
+  await page.goto('/');
+  const races = page.getByRole('link', { name: '全部黑客松' });
+  await expect(races).toHaveAttribute('href', '/hackathons');
+  await expect(page.getByRole('link', { name: /语音周末挑战/ })).toBeVisible();
+  await expect(page.getByText('社区分享会')).toBeVisible();
+  await expect(page.getByText('旧赛事链接')).toHaveCount(0);
+  const requests: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/api/v1/hackathons')) requests.push(r.url());
+  });
+  await page.getByRole('link', { name: '全部近期活动' }).click();
+  await expect(page).toHaveURL(/\/discover\/event$/);
+  await page.reload();
+  await expect(page.getByRole('link', { name: /社区分享会/ })).toHaveAttribute('href', talk.href);
+  await expect(page.getByText('语音周末挑战')).toHaveCount(0);
+  await expect(page.getByText('旧赛事链接')).toHaveCount(0);
+  expect(requests).toEqual([]);
+  await checkHome(page);
+});
+
+test('游客在报名截止后可切换赛事介绍、规则和公告，不能进入个人作品', async ({ page, isMobile }) => {
+  await fixture(page);
+  await page.route('**/api/v1/hackathons/weekend', (route) =>
+    route.fulfill({
+      json: {
+        ...event,
+        channel: 'open',
+        description: '挑战简介',
+        rules: '个人参赛',
+        prizes: '金奖：作品展示',
+        registerDeadline: new Date(Date.now() - 3600000).toISOString(),
+      },
+    }),
+  );
+  await page.route('**/api/v1/hackathons/weekend/announcements', (route) =>
+    route.fulfill({
+      json: [{ id: 'a1', title: '赛程通知', content: '周末展示', createdAt: event.startDate }],
+    }),
+  );
+  await page.goto('/hackathons/weekend?tab=participation');
+  const signup = page.getByRole('complementary', { name: '赛事报名' });
+  await expect(signup.getByText('报名已截止', { exact: true })).toBeVisible();
+  await expect(page.getByText('自由报名')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '我的参赛' })).toHaveCount(0);
+  await expect(page.getByText('挑战简介')).toBeVisible();
+  await expect(page.getByText('个人参赛')).toHaveCount(0);
+  const tabs = page.getByRole('navigation', { name: '赛事导航' });
+  const bounds = await signup.boundingBox();
+  const nav = await tabs.boundingBox();
+  if (isMobile) expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(nav!.y);
+  else expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(nav!.x);
+  await tabs.getByRole('link', { name: '规则与奖项' }).click();
+  await page.reload();
+  await expect(page.getByText('个人参赛')).toBeVisible();
+  await expect(page.getByText('赛程通知')).toHaveCount(0);
+  await tabs.getByRole('link', { name: /公告/ }).click();
+  await expect(page.getByText('赛程通知')).toBeVisible();
+  await expect(page.getByText('个人参赛')).toHaveCount(0);
+  await checkHome(page);
 });

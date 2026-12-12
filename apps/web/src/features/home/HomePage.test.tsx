@@ -121,10 +121,11 @@ describe('HomePage', () => {
     renderHome();
     expect(await screen.findByText('回顾往期黑客松')).toHaveAttribute('href', '/hackathons');
     expect(screen.queryByText('立即报名')).toBeNull();
+    expect(screen.queryByRole('heading', {name: '近期活动'})).toBeNull();
   });
   it.each([
     ['courses,hackathons', '本周精选'],
-    ['["hackathons","courses"]', '近期活动'],
+    ['["hackathons","courses"]', '黑客松'],
   ])('沿用运营配置 %s', async (order, first) => {
     vi.mocked(api.get).mockImplementation(async (url) => ({
       data: url.includes('site-settings')
@@ -172,7 +173,7 @@ describe('HomePage', () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByText(/线上 \+ 线下 · 上海/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '全部近期活动' })).toHaveAttribute('href', '/discover/event');
+    expect(screen.getByRole('link', { name: '全部黑客松' })).toHaveAttribute('href', '/hackathons');
   });
   it('过期项目跳过，关联项目链接进入主题', async () => {
     const project = {

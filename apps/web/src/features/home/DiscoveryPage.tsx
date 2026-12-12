@@ -1,7 +1,7 @@
 import { ArrowUpRight } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useRegistrationClock } from '../hackathons/useRegistrationClock';
-import { categories, expired, useDiscovery } from './discovery';
+import { categories, eventFeed, expired, useDiscovery } from './discovery';
 import { Seo } from '../../components/Seo';
 import { ActivityList } from './ActivityList';
 import './HomePage.css';
@@ -14,6 +14,7 @@ export function DiscoveryPage() {
   const { entries, settings, invalid } = useDiscovery();
   const title =
     topic || (Object.hasOwn(categories, kind) ? categories[kind as keyof typeof categories] : '社区');
+  const events = eventFeed(entries, now);
   const list = entries.filter((e) => (topic ? e.topic === topic : e.kind === kind));
   return (
     <section className="mx-auto max-w-3xl px-5 py-10 min-h-[60vh]">
@@ -23,7 +24,15 @@ export function DiscoveryPage() {
       </Link>
       <h1 className="og-title og-star mt-6 mb-7 break-words">{title}</h1>
       {kind === 'event' && !topic ? (
-        <ActivityList entries={entries} expanded />
+        settings.isLoading ? (
+          <p role="status">正在加载活动…</p>
+        ) : settings.isError || invalid ? (
+          <button onClick={() => void settings.refetch()}>活动加载失败，点击重试</button>
+        ) : events.length ? (
+          <ActivityList feed={events} now={now} />
+        ) : (
+          <p className="text-neutral-600">近期暂无公开活动。</p>
+        )
       ) : (
         <>
           {settings.isLoading ? (

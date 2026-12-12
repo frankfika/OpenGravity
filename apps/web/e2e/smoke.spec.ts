@@ -63,7 +63,7 @@ test.describe('Smoke', () => {
     await page.waitForLoadState('networkidle').catch(() => {});
     await expect(page.getByRole('search')).toBeVisible();
     await expect(page.getByRole('heading', { name: '本周精选' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '近期活动' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '黑客松', exact:true })).toBeVisible();
   });
 
   test('课程列表页 + 筛选区存在', async ({ page }) => {

@@ -76,13 +76,13 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('HackathonListPage', () => {
-  it('默认渲染全部 tab（含正在报名与往期活动），且进行中赛事优先', async () => {
+  it('默认渲染全部 tab（含正在报名与往期赛事），且进行中赛事优先', async () => {
     renderList();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('黑客松');
     expect(screen.getByRole('tablist', { name: '黑客松筛选' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '全部' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: '正在报名' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '往期活动' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '往期赛事' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: '已取消' })).toBeNull();
 
     const headings = await screen.findAllByRole('heading', { level: 3 });
@@ -139,17 +139,17 @@ describe('HackathonListPage', () => {
     const open = screen.getByText('自由报名');
     expect(open).toHaveClass('bg-neutral-100');
 
-    // 往期活动卡片无 channel 字段时不渲染标签
-    fireEvent.click(screen.getByRole('tab', { name: '往期活动' }));
+    // 往期赛事卡片无 channel 字段时不渲染标签
+    fireEvent.click(screen.getByRole('tab', { name: '往期赛事' }));
     await waitFor(() => expect(screen.getByText('开源模型微调挑战')).toBeInTheDocument());
     expect(screen.queryAllByText('合作')).toHaveLength(0);
     expect(screen.queryAllByText('自由报名')).toHaveLength(0);
   });
 
-  it('切换到往期活动 tab 后只显示已结束赛事且不显示评审中', async () => {
+  it('切换到往期赛事 tab 后只显示已结束赛事且不显示评审中', async () => {
     renderList();
     await screen.findByText('AI Agent 黑客松');
-    fireEvent.click(screen.getByRole('tab', { name: '往期活动' }));
+    fireEvent.click(screen.getByRole('tab', { name: '往期赛事' }));
 
     expect(await screen.findByRole('heading', { level: 3, name: '开源模型微调挑战' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 3, name: 'RAG 挑战赛' })).toBeNull();

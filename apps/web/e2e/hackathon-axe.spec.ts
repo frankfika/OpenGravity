@@ -121,7 +121,7 @@ test.describe('hackathon pages axe gate', () => {
     await expect(page.getByRole('heading', { name: eventTitle })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('link', { name: '我的参赛' })).toHaveAttribute('aria-current', 'page');
     await axe(page, 'participation-light');
-    await page.getByRole('link', { name: '活动详情' }).click();
+    await page.getByRole('link', { name: '赛事介绍' }).click();
     await axe(page, 'detail-light');
     // 直接挂 dark class, 保证暗色门禁真的在暗色下跑
     await page.evaluate(() => {

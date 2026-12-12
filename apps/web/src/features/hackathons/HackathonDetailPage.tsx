@@ -78,7 +78,7 @@ export function HackathonDetailPage() {
     }
     setLinkCopied(true);
     window.setTimeout(() => setLinkCopied(false), 2000);
-    showToast('活动链接已复制', 'success');
+    showToast('赛事链接已复制', 'success');
   };
   const [zoomVariant, setZoomVariant] = useState<'portrait' | 'landscape'>('portrait');
   const [searchParams] = useSearchParams();
@@ -147,7 +147,7 @@ export function HackathonDetailPage() {
       return (
         <div className="text-center py-32">
           <p className="text-2xl font-bold tracking-tight">{t('hackathon.not_found', '黑客松不存在')}</p>
-          <p className="mt-2 text-sm text-neutral-600">该活动可能已下架，或链接已失效。</p>
+          <p className="mt-2 text-sm text-neutral-600">该赛事可能已下架，或链接已失效。</p>
           <Link
             to="/hackathons"
             className="mt-4 inline-flex items-center gap-1.5 text-sm text-brand-900 hover:underline"
@@ -213,14 +213,14 @@ export function HackathonDetailPage() {
     year: 'numeric',
   }).formatRange(startDate, endDate);
   const hasNews = !!announcements?.length;
+  const hasRules = rulesItems.length > 0 || submissionItems.length > 0 || prizeItems.length > 0;
   const sections = [
-    { id: 'participation', label: '我的参赛' },
-    { id: 'overview', label: '活动详情' },
+    ...(registered ? [{ id: 'participation', label: '我的参赛' }] : []),
+    { id: 'overview', label: '赛事介绍' },
+    ...(hasRules ? [{ id: 'rules', label: '规则与奖项' }] : []),
     ...(hasNews ? [{ id: 'announcements', label: '公告' }] : []),
   ];
-  const active = registered
-    ? (sections.find(({ id }) => id === searchParams.get('tab'))?.id ?? 'participation')
-    : 'overview';
+  const active = sections.find(({ id }) => id === searchParams.get('tab'))?.id ?? sections[0].id;
   const registrationControl = (
     <RegistrationFlow
       key={hackathon.id + ':' + user?.id}
@@ -284,10 +284,7 @@ export function HackathonDetailPage() {
         </Link>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-8 items-start">
-          {/* 1. 海报（支持点击放大预览） */}
-          <div
-            className={`md:col-span-4 md:col-start-1 md:row-start-1 ${registered ? 'max-md:flex max-md:gap-3' : ''}`}
-          >
+          <div className="max-md:contents md:col-span-4 md:col-start-1 md:row-start-1 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -295,7 +292,7 @@ export function HackathonDetailPage() {
                 setPosterZoomOpen(true);
               }}
               aria-label={`查看大图海报：${hackathon.title}`}
-              className={`group relative block md:w-full md:aspect-[3/4] md:max-h-[400px] rounded-2xl overflow-hidden bg-brand-50 border border-neutral-200/70 text-left focus:outline-none focus:ring-2 focus:ring-brand-500/40 shadow-sm ${registered ? 'max-md:w-16 max-md:h-12 shrink-0' : 'w-full aspect-[16/9] max-h-[220px]'}`}
+              className={`group relative block md:w-full md:aspect-[3/4] md:max-h-[400px] rounded-2xl overflow-hidden bg-brand-50 border border-neutral-200/70 text-left focus:outline-none focus:ring-2 focus:ring-brand-500/40 shadow-sm ${registered ? 'max-md:h-20 w-full' : 'w-full aspect-[16/9] max-h-[185px]'}`}
             >
               <picture>
                 <source media="(max-width: 767px)" srcSet={landscapePosterSrc} />
@@ -322,12 +319,44 @@ export function HackathonDetailPage() {
                 查看横 / 竖海报
               </span>
             </button>
-            {registered && <div className="md:mt-3 flex-1 min-w-0">{registrationControl}</div>}
+            <aside
+              aria-label="赛事报名"
+              className="order-2 md:mt-4 py-3 px-4 rounded-2xl bg-neutral-0 border border-neutral-200"
+            >
+              {registered || hackathon.registrationMode === 'internal' ? (
+                registrationControl
+              ) : regUrl && registrationOpenNow ? (
+                <a
+                  href={regUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-6 font-semibold text-sm hover:bg-brand-900 transition-colors"
+                >
+                  <span>{regLabel}</span>
+                  <ArrowUpRight className="w-4 h-4" />
+                </a>
+              ) : (
+                <p className="text-sm font-semibold text-neutral-700">
+                  {!registrationOpenNow
+                    ? hackathon.registerStartAt && new Date(hackathon.registerStartAt).getTime() > Date.now()
+                      ? '报名尚未开始，请留意报名开始时间。'
+                      : deadline && deadline.getTime() <= Date.now()
+                        ? '报名已截止'
+                        : '报名已关闭，请留意主办方公告。'
+                    : '报名入口暂未开放，请留意公告。'}
+                </p>
+              )}
+
+              {!registered && (
+                <p className="mt-2 text-xs text-neutral-600 leading-relaxed tabular-nums">
+                  {formatRegistrationDeadline(hackathon)}
+                </p>
+              )}
+            </aside>
           </div>
 
-          {/* 2. 主内容：标题 + 一行元信息 + 直接报名按钮 + 简明文字 */}
-          <div className="og-detail-panel md:col-span-8 md:col-start-5 md:row-start-1 space-y-4 sm:space-y-6 min-w-0">
-            <div>
+          <div className="og-detail-panel max-md:contents md:col-span-8 md:col-start-5 md:row-start-1 md:space-y-6 min-w-0">
+            <div className="order-1 min-w-0">
               {!registered && invitePreview && invitePreview.hackathon?.id === hackathon.id && (
                 <div className="mb-4 rounded-2xl border border-brand-300/80 bg-brand-50/80 px-4 py-3 flex items-start gap-2.5">
                   <UserPlus className="w-4 h-4 text-brand-900 shrink-0 mt-0.5" />
@@ -345,12 +374,14 @@ export function HackathonDetailPage() {
               )}
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="og-title">{hackathon.title}</h1>
-                {!registered && <HackathonChannelBadge channel={hackathon.channel} />}
+                <h1 className="og-title break-words">{hackathon.title}</h1>
+                {!registered && (registrationOpenNow || hackathon.channel === 'partner') && (
+                  <HackathonChannelBadge channel={hackathon.channel} />
+                )}
                 <button
                   type="button"
                   onClick={() => (canInvite ? setInviteOpen(true) : void copyShareLink())}
-                  title={canInvite ? '分享与邀请' : '复制活动链接'}
+                  title={canInvite ? '分享与邀请' : '复制赛事链接'}
                   className="ml-auto inline-flex items-center gap-1.5 py-2 text-sm font-medium text-neutral-600 hover:text-brand-700 transition-colors"
                 >
                   <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -378,45 +409,13 @@ export function HackathonDetailPage() {
                   </span>
                 )}
               </div>
-
-              {!registered && (
-                <div className="mt-5">
-                  <div className="flex flex-col sm:flex-row sm:items-start gap-2.5">
-                    {hackathon.registrationMode === 'internal' ? (
-                      registrationControl
-                    ) : regUrl && registrationOpenNow ? (
-                      <a
-                        href={regUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex w-full md:w-auto md:min-w-[200px] h-11 items-center justify-center gap-2 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-6 font-semibold text-sm hover:bg-brand-900 transition-colors"
-                      >
-                        <span>{regLabel}</span>
-                        <ArrowUpRight className="w-4 h-4" />
-                      </a>
-                    ) : (
-                      <p className="rounded-2xl bg-neutral-0 border border-neutral-200 px-4 py-3 text-sm text-neutral-600">
-                        {!registrationOpenNow
-                          ? hackathon.registerStartAt &&
-                            new Date(hackathon.registerStartAt).getTime() > Date.now()
-                            ? '报名尚未开始，请留意报名开始时间。'
-                            : deadline && deadline.getTime() <= Date.now()
-                              ? '报名已截止，请留意后续活动安排。'
-                              : '报名已关闭，请留意主办方公告。'
-                          : '报名入口暂未开放，请留意公告。'}
-                      </p>
-                    )}
-                  </div>
-
-                  <p className="mt-2 text-xs text-neutral-500 text-center sm:text-left tabular-nums">
-                    {formatRegistrationDeadline(hackathon)}
-                  </p>
-                </div>
-              )}
             </div>
 
-            {registered && (
-              <nav aria-label="参赛导航" className="flex gap-6 sm:gap-9 border-b border-neutral-200">
+            {sections.length > 1 && (
+              <nav
+                aria-label="赛事导航"
+                className="order-3 flex flex-wrap gap-x-3 sm:gap-x-6 border-b border-neutral-200"
+              >
                 {sections.map(({ id, label }) => {
                   const params = new URLSearchParams(searchParams);
                   params.set('tab', id);
@@ -426,7 +425,7 @@ export function HackathonDetailPage() {
                       to={'?' + params.toString()}
                       preventScrollReset
                       aria-current={active === id ? 'page' : undefined}
-                      className={`py-3 text-sm sm:text-base font-semibold border-b-2 -mb-px hover:text-brand-700 ${active === id ? 'border-brand-700 text-brand-700' : 'border-transparent text-neutral-600'}`}
+                      className={`py-3 text-sm sm:text-base whitespace-nowrap font-semibold border-b-2 -mb-px hover:text-brand-700 ${active === id ? 'border-brand-700 text-brand-700' : 'border-transparent text-neutral-600'}`}
                     >
                       {label}
                       {id === 'announcements' && (
@@ -438,79 +437,81 @@ export function HackathonDetailPage() {
               </nav>
             )}
 
-            {active === 'announcements' && news}
-            {user && active === 'participation' && (
-              <div id="participation">
-                <SubmissionSection
-                  key={hackathon.id + ':' + user.id}
-                  hackathonId={hackathon.id}
-                  deadline={
-                    new Date(
-                      Math.min(
-                        endDate.getTime(),
-                        new Date(hackathon.submissionDeadline || hackathon.endDate).getTime(),
-                      ),
-                    )
-                  }
-                  submissionConfig={hackathon.submissionConfig}
-                  activityStatus={hackathon.status}
-                />
-              </div>
-            )}
+            <div className="order-4 min-w-0">
+              {active === 'announcements' && news}
+              {user && active === 'participation' && (
+                <div id="participation">
+                  <SubmissionSection
+                    key={hackathon.id + ':' + user.id}
+                    hackathonId={hackathon.id}
+                    deadline={
+                      new Date(
+                        Math.min(
+                          endDate.getTime(),
+                          new Date(hackathon.submissionDeadline || hackathon.endDate).getTime(),
+                        ),
+                      )
+                    }
+                    submissionConfig={hackathon.submissionConfig}
+                    activityStatus={hackathon.status}
+                  />
+                </div>
+              )}
 
-            {active === 'overview' && (
-              <div className={registered ? 'space-y-6' : 'border-t border-neutral-200/70 pt-6 space-y-6'}>
+              {active === 'overview' && (
                 <section>
-                  <h2 className="text-base font-semibold text-neutral-900 mb-2">活动说明</h2>
+                  <h2 className="sr-only">赛事介绍</h2>
                   <MarkdownContent>{hackathon.description}</MarkdownContent>
                 </section>
+              )}
+              {active === 'rules' && (
+                <div className="space-y-6">
+                  {(rulesItems.length > 0 || submissionItems.length > 0) && (
+                    <section>
+                      <h2 className="text-base font-semibold text-neutral-900 mb-2">规则与交付</h2>
+                      {rulesItems.length > 0 && (
+                        <ol className="space-y-1.5 text-sm text-neutral-600 leading-relaxed list-decimal pl-5 marker:text-neutral-500">
+                          {rulesItems.map((rule, i) => (
+                            <li key={`${rule}-${i}`}>{rule}</li>
+                          ))}
+                        </ol>
+                      )}
+                      {submissionItems.length > 0 && (
+                        <ul className="mt-2.5 space-y-1.5 text-sm text-neutral-600 leading-relaxed list-disc pl-5 marker:text-neutral-300">
+                          {submissionItems.map((item, i) => (
+                            <li key={`${item}-${i}`}>{item}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  )}
 
-                {(rulesItems.length > 0 || submissionItems.length > 0) && (
-                  <section>
-                    <h2 className="text-base font-semibold text-neutral-900 mb-2">规则与交付</h2>
-                    {rulesItems.length > 0 && (
-                      <ol className="space-y-1.5 text-sm text-neutral-600 leading-relaxed list-decimal pl-5 marker:text-neutral-500">
-                        {rulesItems.map((rule, i) => (
-                          <li key={`${rule}-${i}`}>{rule}</li>
+                  {prizeItems.length > 0 && (
+                    <section>
+                      <h2 className="text-base font-semibold text-neutral-900 mb-3">奖项说明</h2>
+                      <div className="space-y-3">
+                        {prizeItems.map((item, i) => (
+                          <div key={`${item.body}-${i}`} className="border-l-2 border-neutral-200 pl-3">
+                            {item.title && (
+                              <div className="text-sm font-medium text-neutral-900">{item.title}</div>
+                            )}
+                            <p
+                              className={
+                                item.title
+                                  ? 'mt-0.5 text-sm text-neutral-600 leading-relaxed'
+                                  : 'text-sm text-neutral-600 leading-relaxed'
+                              }
+                            >
+                              {item.body}
+                            </p>
+                          </div>
                         ))}
-                      </ol>
-                    )}
-                    {submissionItems.length > 0 && (
-                      <ul className="mt-2.5 space-y-1.5 text-sm text-neutral-600 leading-relaxed list-disc pl-5 marker:text-neutral-300">
-                        {submissionItems.map((item, i) => (
-                          <li key={`${item}-${i}`}>{item}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                )}
-
-                {prizeItems.length > 0 && (
-                  <section>
-                    <h2 className="text-base font-semibold text-neutral-900 mb-3">奖项说明</h2>
-                    <div className="space-y-3">
-                      {prizeItems.map((item, i) => (
-                        <div key={`${item.body}-${i}`} className="border-l-2 border-neutral-200 pl-3">
-                          {item.title && (
-                            <div className="text-sm font-medium text-neutral-900">{item.title}</div>
-                          )}
-                          <p
-                            className={
-                              item.title
-                                ? 'mt-0.5 text-sm text-neutral-600 leading-relaxed'
-                                : 'text-sm text-neutral-600 leading-relaxed'
-                            }
-                          >
-                            {item.body}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-                {!registered && news}
-              </div>
-            )}
+                      </div>
+                    </section>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -523,7 +524,7 @@ export function HackathonDetailPage() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`${hackathon.title} 活动海报`}
+          aria-label={`${hackathon.title} 赛事海报`}
           onClick={() => setPosterZoomOpen(false)}
           className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-neutral-950/85 p-4 sm:p-8 backdrop-blur-sm gap-4"
         >
