@@ -1,3 +1,4 @@
+import { MarkdownEditor } from '../../components/MarkdownEditor';
 /**
  * AdminInstructorsPage — 讲师管理 (admin)
  *
@@ -509,9 +510,10 @@ function InstructorFormView({
   isEditing: boolean;
   isSubmitting: boolean;
 }) {
+  const [importing,setImporting]=useState(false);
   return (
     <form
-      onSubmit={onSubmit}
+      onSubmit={(e)=>importing?e.preventDefault():onSubmit(e)}
       className="space-y-6 rounded-2xl border border-neutral-200/80 bg-neutral-0 p-6 shadow-sm"
     >
       <div className="flex items-center justify-between">
@@ -598,20 +600,10 @@ function InstructorFormView({
               onChange={(v) => setForm({ ...form, headlineEn: v })}
             />
           </Field>
-          <Field label="Bio (中文) — 详情页用, 支持换行">
-            <TextArea
-              value={form.bio}
-              onChange={(v) => setForm({ ...form, bio: v })}
-              rows={5}
-            />
-          </Field>
-          <Field label="Bio (英文)">
-            <TextArea
-              value={form.bioEn}
-              onChange={(v) => setForm({ ...form, bioEn: v })}
-              rows={5}
-            />
-          </Field>
+          <MarkdownEditor label="讲师简介（中文）" publicImages imageScope="editor-image" maxLength={5000}
+            disabled={importing || isSubmitting} onBusyChange={setImporting} value={form.bio} onChange={bio => setForm(prev=>({...prev,bio}))} />
+          <MarkdownEditor label="讲师简介（英文）" publicImages imageScope="editor-image" maxLength={5000}
+            disabled={importing || isSubmitting} onBusyChange={setImporting} value={form.bioEn} onChange={bioEn => setForm(prev=>({...prev,bioEn}))} />
         </div>
       </Section>
 
@@ -690,7 +682,7 @@ function InstructorFormView({
         <AdminButton type="button" variant="secondary" onClick={onCancel}>
           取消
         </AdminButton>
-        <AdminButton type="submit" disabled={isSubmitting}>
+        <AdminButton type="submit" disabled={isSubmitting || importing}>
           <Save className="w-4 h-4" />
           {isSubmitting ? '提交中…' : isEditing ? '保存修改' : '创建讲师'}
         </AdminButton>
@@ -751,25 +743,6 @@ function Input({
       placeholder={placeholder}
       required={required}
       className={cn(ADMIN_INPUT_CLASS, mono && 'font-mono')}
-    />
-  );
-}
-
-function TextArea({
-  value,
-  onChange,
-  rows = 4,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  rows?: number;
-}) {
-  return (
-    <textarea
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      rows={rows}
-      className={cn(ADMIN_INPUT_CLASS, 'resize-y')}
     />
   );
 }

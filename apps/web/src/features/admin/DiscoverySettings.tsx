@@ -1,6 +1,14 @@
+import { MarkdownEditor } from '../../components/MarkdownEditor';
+import { articleFields } from '../../lib/documentImport';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { DISCOVERY_KEY, discoveryList, type DiscoveryEntry } from '@secondplanet/shared-types';
+import {
+  DISCOVERY_KEY,
+  DISCOVERY_MAX_BYTES,
+  discoveryList,
+  discoveryPath,
+  type DiscoveryEntry,
+} from '@secondplanet/shared-types';
 import api from '../../lib/api';
 import { useApiMutation } from '../../hooks/useApiMutation';
 import { Button } from '../../components/ui/Button';
@@ -27,7 +35,27 @@ export function useAdminSiteSettings() {
   });
 }
 
-export function DiscoverySettings() {
+const blankEvent: DiscoveryEntry = { kind: 'event', title: '', summary: '', href: '' };
+
+export function EventAdminPage() {
+  return (
+    <div className="mx-auto max-w-3xl">
+      <a className="text-sm text-brand-700" href="/discover/event">
+        ← 近期活动
+      </a>
+      <h1 className="my-5 text-2xl font-semibold">活动管理</h1>
+      <DiscoverySettings eventsOnly />
+    </div>
+  );
+}
+
+export function DiscoverySettings({ eventsOnly = false }: { eventsOnly?: boolean }) {
+  const [creating, setCreating] = useState(
+    eventsOnly && new URLSearchParams(location.search).get('new') === '1',
+  );
+  const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState<number | null>(null);
+  const [published, setPublished] = useState('');
   const settings = useAdminSiteSettings();
   const [draft, setDraft] = useState<DiscoveryEntry[]>();
   const [error, setError] = useState('');
@@ -39,11 +67,13 @@ export function DiscoverySettings() {
         ? api.patch(path + '/' + DISCOVERY_KEY, { valueJson })
         : api.post(path, { key: DISCOVERY_KEY, valueJson }),
     successMessage: '已发布，首页与发现页同步更新',
-    invalidateKeys: [
-      ['cms-admin', 'site-settings-list'],
-      ['cms', 'site-settings'],
-    ],
-    onSuccess: () => {
+    invalidateKeys: [['cms-admin', 'site-settings-list'], ['cms', 'site-settings'], ['discovery-article']],
+    onSuccess: (_, items) => {
+      const item = selected === null ? undefined : items[selected];
+      setPublished(item?.articleId ? discoveryPath(item.kind, item.articleId) : '');
+      setCreating(false);
+      if (eventsOnly) history.replaceState(history.state, '', location.pathname);
+      setOpened(null);
       setDraft(undefined);
       setError('');
     },
@@ -52,16 +82,39 @@ export function DiscoverySettings() {
   if (settings.isError)
     return <button onClick={() => void settings.refetch()}>无法读取内容，点击重试</button>;
   if (!original.success) return <p role="alert">已有内容格式错误，请先在全局设置中检查 {DISCOVERY_KEY}。</p>;
-  const rows = draft ?? original.data;
+  const rows = draft ?? (creating ? [...original.data, blankEvent] : original.data);
+  const selected = opened ?? (creating ? rows.length - 1 : null);
+  function add() {
+    setPublished('');
+    setDraft([...rows, eventsOnly ? blankEvent : { kind: 'project', title: '', summary: '', href: '' }]);
+    setOpened(rows.length);
+    setError('');
+  }
   function update(i: number, changes: Partial<DiscoveryEntry>) {
+    setPublished('');
     setDraft(rows.map((row, index) => (index === i ? { ...row, ...changes } : row)));
     setError('');
   }
   function publish() {
-    const result = discoveryList.safeParse(rows);
+    if (busy) return;
+    const result = discoveryList.safeParse(
+      rows.map((row) => {
+        if (!row.body?.trim()) return { ...row, body: undefined, articleId: undefined };
+        const fields = articleFields(row.body);
+        return {
+          ...row,
+          title: row.title.trim() || fields.title,
+          summary: row.summary.trim() || fields.summary,
+        };
+      }),
+    );
     if (!result.success) {
       const issue = result.error.issues[0];
-      setError('第 ' + (Number(issue.path[0]) + 1) + ' 条内容 · ' + issue.message);
+      const index = Number(issue.path[0]);
+      if (Number.isInteger(index)) setOpened(index);
+      setError(
+        (Number.isInteger(index) && !eventsOnly ? '第 ' + (index + 1) + ' 条内容 · ' : '') + issue.message,
+      );
       return;
     }
     const misplaced = result.data.findIndex((item) => item.kind === 'event' && isHackathonLink(item.href));
@@ -69,131 +122,211 @@ export function DiscoverySettings() {
       setError('第 ' + (misplaced + 1) + ' 条是黑客松链接，请在「黑客松管理」发布。');
       return;
     }
+    if (new TextEncoder().encode(JSON.stringify(result.data)).length > DISCOVERY_MAX_BYTES) {
+      setError('所有发现内容合计超过 768 KB，请精简正文后重试');
+      return;
+    }
     save.mutate(result.data);
   }
   return (
-    <fieldset disabled={save.isPending} className="min-w-0 space-y-4">
-      <legend className="font-semibold">首页与发现</legend>
-      <p className="text-sm text-neutral-600">
-        第一条有效项目作为本周精选。同一主题可关联项目、导师、企业与基金。只发布已获授权的公开信息，榜单请注明评选规则和来源。近期活动用于分享会、工作坊等，时间按本机时区填写。赛事请在「黑客松管理」发布。
-      </p>
-      {rows.map((row, i) => (
-        <div key={i} className="grid gap-3 rounded-2xl bg-neutral-0 p-5 text-sm sm:grid-cols-2">
-          <label>
-            类型
-            <select
-              className={field}
-              value={row.kind}
-              onChange={(e) =>
-                update(i, { kind: e.target.value as DiscoveryEntry['kind'], startsAt: undefined })
-              }
+    <fieldset disabled={save.isPending || busy} className="min-w-0 space-y-4">
+      <legend className="font-semibold">{eventsOnly ? '分享会、工作坊与线下聚会' : '首页与发现'}</legend>
+      <div className="flex flex-wrap items-center gap-4">
+        {selected === null && (
+          <Button variant="secondary" disabled={rows.length >= 60} onClick={add}>
+            {eventsOnly ? '＋ 发布活动' : '添加内容'}
+          </Button>
+        )}
+        {published && (
+          <a href={published} className="text-brand-700">
+            查看已发布内容 →
+          </a>
+        )}
+        {!eventsOnly && (
+          <p className="text-sm text-neutral-600">第一条有效项目作为本周精选。赛事请在「黑客松管理」发布。</p>
+        )}
+      </div>
+      {rows.map((row, i) => {
+        if (eventsOnly && row.kind !== 'event') return null;
+        if (eventsOnly && selected !== null && selected !== i) return null;
+        if (selected !== i)
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => setOpened(i)}
+              className="flex w-full items-center justify-between gap-4 rounded-xl bg-neutral-0 p-4 text-left"
             >
-              {Object.entries(categories).map(([kind, label]) => (
-                <option key={kind} value={kind}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            标题
-            <input
-              className={field}
-              value={row.title}
-              maxLength={80}
-              onChange={(e) => update(i, { title: e.target.value })}
-            />
-          </label>
-          <label className="sm:col-span-2">
-            介绍
-            <textarea
-              className={field}
-              maxLength={240}
-              value={row.summary}
-              onChange={(e) => update(i, { summary: e.target.value })}
-            />
-          </label>
-          <label>
-            公开链接
-            <input
-              className={field}
-              placeholder="https://… 或 /courses/…"
-              value={row.href}
-              onChange={(e) => update(i, { href: e.target.value })}
-            />
-          </label>
-          <label>
-            关联主题（选填）
-            <input
-              className={field}
-              maxLength={40}
-              value={row.topic ?? ''}
-              onChange={(e) => update(i, { topic: e.target.value })}
-            />
-          </label>
-          {row.kind === 'event' && (
+              <span>
+                <span className="mr-3 text-sm text-neutral-500">
+                  {row.startsAt ? localTime(row.startsAt).replace('T', ' ') : categories[row.kind]}
+                </span>
+                {row.title || '未命名'}
+              </span>
+              <span className="shrink-0 text-sm text-brand-700">编辑</span>
+            </button>
+          );
+        return (
+          <div key={i} className="grid gap-4 rounded-2xl bg-neutral-0 p-5 text-sm sm:grid-cols-2">
+            {!eventsOnly && (
+              <label>
+                类型
+                <select
+                  className={field}
+                  value={row.kind}
+                  onChange={(e) =>
+                    update(i, { kind: e.target.value as DiscoveryEntry['kind'], startsAt: undefined })
+                  }
+                >
+                  {Object.entries(categories).map(([kind, label]) => (
+                    <option key={kind} value={kind}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="sm:col-span-2">
+              <MarkdownEditor
+                label={row.kind === 'event' ? '活动正文' : '图文正文'}
+                value={row.body || ''}
+                publicImages
+                imageScope="editor-image"
+                onBusyChange={setBusy}
+                placeholder="粘贴 Word 图文，或点击上方「导入 Word / 文稿」。标题和介绍会自动填写。"
+                onChange={(body, imported) => {
+                  const fields = imported ? articleFields(body) : undefined;
+                  update(i, {
+                    body,
+                    articleId: row.articleId || crypto.randomUUID(),
+                    title: row.title || fields?.title || '',
+                    summary: row.summary || fields?.summary || '',
+                  });
+                }}
+              />
+            </div>
             <label>
-              活动时间
+              标题
               <input
-                type="datetime-local"
                 className={field}
-                value={localTime(row.startsAt)}
-                onChange={(e) =>
-                  update(i, { startsAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })
-                }
+                value={row.title}
+                maxLength={80}
+                onChange={(e) => update(i, { title: e.target.value })}
               />
             </label>
-          )}
-          <label>
-            截止时间（选填）
-            <input
-              type="datetime-local"
-              className={field}
-              value={localTime(row.expiresAt)}
-              onChange={(e) =>
-                update(i, { expiresAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })
-              }
-            />
-          </label>
-          <div className="flex gap-5 sm:col-span-2">
-            {i > 0 && (
-              <button type="button" onClick={() => setDraft([row, ...rows.filter((r) => r !== row)])}>
-                置顶
-              </button>
+            {row.kind === 'event' && (
+              <label>
+                活动时间
+                <input
+                  type="datetime-local"
+                  className={field}
+                  value={localTime(row.startsAt)}
+                  onChange={(e) =>
+                    update(i, {
+                      startsAt: e.target.value ? new Date(e.target.value).toISOString() : undefined,
+                    })
+                  }
+                />
+              </label>
             )}
-            <button type="button" onClick={() => setDraft(rows.filter((_, index) => i !== index))}>
-              移除
-            </button>
+            <label className="sm:col-span-2">
+              介绍
+              <textarea
+                className={field}
+                maxLength={240}
+                value={row.summary}
+                onChange={(e) => update(i, { summary: e.target.value })}
+              />
+            </label>
+            <label>
+              {eventsOnly ? '活动或报名链接（选填）' : '公开链接'}
+              <input
+                className={field}
+                placeholder="有正文时可留空，填写报名或相关链接"
+                value={row.href}
+                onChange={(e) => update(i, { href: e.target.value })}
+              />
+            </label>
+            <details className="sm:col-span-2" open={!eventsOnly || !!row.expiresAt || !!row.topic}>
+              <summary className="cursor-pointer text-neutral-600">关联主题与截止时间</summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {' '}
+                <label>
+                  关联主题（选填）
+                  <input
+                    className={field}
+                    maxLength={40}
+                    value={row.topic ?? ''}
+                    onChange={(e) => update(i, { topic: e.target.value })}
+                  />
+                </label>
+                <label>
+                  截止时间（选填）
+                  <input
+                    type="datetime-local"
+                    className={field}
+                    value={localTime(row.expiresAt)}
+                    onChange={(e) =>
+                      update(i, {
+                        expiresAt: e.target.value ? new Date(e.target.value).toISOString() : undefined,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            </details>
+            <div className="flex gap-5 sm:col-span-2">
+              {!eventsOnly && i > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft([row, ...rows.filter((r) => r !== row)]);
+                    setOpened(0);
+                  }}
+                >
+                  置顶
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const next = rows.filter((_, index) => index !== i);
+                  setDraft(i >= original.data.length && eventsOnly ? undefined : next);
+                  setOpened(null);
+                  setCreating(false);
+                }}
+              >
+                {i >= original.data.length ? '放弃新增' : '移除'}
+              </button>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
       {error && (
         <p role="alert" className="text-danger-700">
           {error}
         </p>
       )}
-      <div className="flex flex-wrap gap-3">
-        <Button
-          variant="secondary"
-          disabled={rows.length >= 60}
-          onClick={() => setDraft([...rows, { kind: 'project', title: '', summary: '', href: '' }])}
-        >
-          添加内容
-        </Button>
-        {draft && (
-          <button
-            onClick={() => {
-              setDraft(undefined);
-              setError('');
-            }}
-          >
-            撤销修改
-          </button>
-        )}
-        <Button onClick={publish} isLoading={save.isPending} disabled={!draft || settings.isFetching}>
-          发布到前台
-        </Button>
-      </div>
+      {(draft || selected !== null) && (
+        <div className="sticky bottom-0 flex flex-wrap gap-3 bg-neutral-0 p-3 rounded-xl">
+          {(draft || creating || selected !== null) && (
+            <button
+              onClick={() => {
+                setDraft(undefined);
+                if (eventsOnly) history.replaceState(history.state, '', location.pathname);
+                setCreating(false);
+                setOpened(null);
+                setError('');
+              }}
+            >
+              撤销修改
+            </button>
+          )}
+          <Button onClick={publish} isLoading={save.isPending} disabled={!draft || settings.isFetching}>
+            {eventsOnly ? (selected === null ? '确认移除' : '确认发布') : '发布到前台'}
+          </Button>
+        </div>
+      )}
     </fieldset>
   );
 }

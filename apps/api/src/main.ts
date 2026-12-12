@@ -38,6 +38,8 @@ async function bootstrap() {
   );
 
   // Security: hard cap on request body size to prevent memory DoS (H-03).
+  // The discovery CMS stores up to 60 articles in one atomic settings write.
+  app.use('/api/v1/admin/cms/site-settings', json({ limit: '800kb' }));
   app.use(json({ limit: '100kb' }));
   app.use(urlencoded({ limit: '100kb', extended: false }));
 

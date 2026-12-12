@@ -16,6 +16,8 @@ import { AiCourseCapabilityGuard } from './features/ai-courses/aiCourseCapabilit
 //   - search, design-system, not-found, bindings, verify-certificate, enterprise
 // ──────────────────────────────────────────────────────────────────────
 const BindingsPage = lazy(() => import('./features/auth/BindingsPage').then(m => ({ default: m.BindingsPage })));
+const DiscoveryArticlePage = lazy(() => import('./features/home/DiscoveryArticlePage'));
+const EventAdminPage = lazy(() => import('./features/admin/DiscoverySettings').then(m => ({default:m.EventAdminPage})));
 const DiscoveryPage = lazy(() => import('./features/home/DiscoveryPage').then(m => ({ default: m.DiscoveryPage })));
 const HomePage = lazy(() => import('./features/home/HomePage').then(m => ({ default: m.HomePage })));
 const LoginPage = lazy(() => import('./features/auth/LoginPage').then(m => ({ default: m.LoginPage })));
@@ -104,6 +106,7 @@ const routes: RouteObject[] = [
     element: <Layout><Outlet /></Layout>,
     children: [
       { index: true, element: <PublicSuspense><HomePage /></PublicSuspense> },
+      { path: 'discover/:kind/:articleId', element: <PublicSuspense><DiscoveryArticlePage /></PublicSuspense> },
       { path: 'discover/:kind', element: <PublicSuspense><DiscoveryPage /></PublicSuspense> },
       { path: 'courses', element: <PublicSuspense><CourseListPage /></PublicSuspense> },
       { path: 'courses/:id', element: <PublicSuspense><CourseDetailPage /></PublicSuspense> },
@@ -154,6 +157,7 @@ const routes: RouteObject[] = [
           { path: 'audit-logs', element: <Navigate to="/admin/audit" replace /> },
           { path: 'cms', element: <Navigate to="/admin/settings" replace /> },
           { path: 'ai', element: <PublicSuspense><AdminAiPage /></PublicSuspense> },
+          { path: 'events', element: <PublicSuspense><EventAdminPage /></PublicSuspense> },
           { path: 'settings', element: <PublicSuspense><AdminSettingsPage /></PublicSuspense> },
         ],
       },

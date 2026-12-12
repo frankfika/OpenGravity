@@ -1,3 +1,4 @@
+import { DocumentTextArea } from '../../components/DocumentTextArea';
 /**
  * AdminSettingsPage — CMS 统一管理 (14 tab)
  *
@@ -473,10 +474,10 @@ function GlobalSettingsTab() {
                     <label htmlFor={`admin-settings-site-value-${idSafe(k)}`} className="sr-only">
                       站点设置值：{k}
                     </label>
-                    <textarea
+                    <DocumentTextArea
                       id={`admin-settings-site-value-${idSafe(k)}`}
                       value={stringifyValue(siteDraft[k])}
-                      onChange={(e) => updateSiteValue(k, e.target.value)}
+                      onValue={(value) => updateSiteValue(k, value)}
                       rows={2}
                       className={cn(SETTINGS_INPUT_CLASS, 'resize-none')}
                     />
@@ -722,10 +723,10 @@ function PageSettingsTab() {
           <label htmlFor={newValueId} className="sr-only">
             新增文案值
           </label>
-          <textarea
+          <DocumentTextArea
             id={newValueId}
             value={newValue}
-            onChange={(event) => setNewValue(event.target.value)}
+            onValue={setNewValue}
             placeholder="文案或合法 JSON 值"
             rows={2}
             className={cn(SETTINGS_INPUT_CLASS, 'resize-none')}
@@ -763,10 +764,10 @@ function PageSettingsTab() {
               >
                 页面文案值：{row.key}
               </label>
-              <textarea
+              <DocumentTextArea
                 id={`admin-settings-page-value-${idSafe(row.page)}-${idSafe(row.key)}`}
                 value={drafts[row.key] ?? ''}
-                onChange={(event) => setDrafts((current) => ({ ...current, [row.key]: event.target.value }))}
+                onValue={(value) => setDrafts((current) => ({ ...current, [row.key]: value }))}
                 rows={2}
                 className={cn(SETTINGS_INPUT_CLASS, 'resize-y')}
               />
@@ -1577,10 +1578,10 @@ function renderFormField(
         <label htmlFor={id} className="sr-only">
           {field.label}
         </label>
-        <textarea
+        <DocumentTextArea
           id={id}
-          value={toInputValue(v)}
-          onChange={(e) => setVal(e.target.value)}
+          value={String(toInputValue(v))}
+          onValue={setVal}
           rows={2}
           className={cn(INLINE_INPUT_CLASS, 'w-full font-mono resize-none min-w-[160px]')}
         />

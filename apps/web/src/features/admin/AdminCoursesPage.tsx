@@ -1,3 +1,5 @@
+import { markdownSummary } from '../../lib/markdownSummary';
+import { MarkdownEditor } from '../../components/MarkdownEditor';
 /**
  * AdminCoursesPage — v1.3.0 全部接真后端(无 mock)
  *
@@ -92,6 +94,7 @@ function CourseListView({
   // P2-3 a11y: 导入区两个原生控件的可访问名(label 关联, 不改视觉)
   const importUrlId = useId();
   const batchUrlsId = useId();
+  const [importing,setImporting]=useState(false);
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -198,6 +201,7 @@ function CourseListView({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (importing) return;
     createMutation.mutate({
       ...form,
       price: Number(form.price),
@@ -465,12 +469,11 @@ function CourseListView({
             />
           </div>
           <div className="mt-4">
-            <AdminField
+            <MarkdownEditor publicImages imageScope="editor-image" onBusyChange={setImporting}
               label={t('admin.courses.field.description', '课程描述')}
-              multiline
               required
               value={form.description}
-              onChange={(v) => setForm({ ...form, description: v })}
+              onChange={(description) => setForm(prev => ({ ...prev, description }))}
             />
           </div>
           <div className="mt-4">
@@ -497,7 +500,7 @@ function CourseListView({
             />
           </div>
           <div className="flex gap-2 mt-6 pt-4 border-t border-neutral-200/80">
-            <AdminButton type="submit" disabled={createMutation.isPending}>
+            <AdminButton type="submit" disabled={importing || createMutation.isPending}>
               {t('admin.courses.action.save', '保存课程')}
             </AdminButton>
             <AdminButton
@@ -735,6 +738,7 @@ function IndustryCategorySelects({
 // ──────────────────────────────────────────────────────────────────────
 
 function InfoTab({ courseId }: { courseId: string }) {
+  const [importing,setImporting]=useState(false);
   const { courseQuery, updateCourse } = useCourseEdit(courseId);
   const course = courseQuery.data;
   const { getLabel: getLevelLabel } = useEnum('course_level');
@@ -844,12 +848,10 @@ function InfoTab({ courseId }: { courseId: string }) {
           </div>
         </div>
         <div className="mt-4">
-          <AdminField
+          <MarkdownEditor publicImages imageScope="editor-image" onBusyChange={setImporting}
             label={t('admin.courses.field.description', '课程描述')}
             value={form.description}
-            onChange={(v) => setForm({ ...form, description: v })}
-            multiline
-            rows={4}
+            onChange={(description) => setForm(prev => ({ ...prev, description }))}
           />
         </div>
         <div className="mt-5 flex items-center gap-2.5">
@@ -857,7 +859,7 @@ function InfoTab({ courseId }: { courseId: string }) {
             variant="primary"
             size="sm"
             onClick={save}
-            disabled={updateCourse.isPending}
+            disabled={importing || updateCourse.isPending}
           >
             {updateCourse.isPending ? '保存中…' : '保存修改'}
           </AdminButton>
@@ -1294,6 +1296,7 @@ function NewLessonRow({ chapterId: _chapterId, onAdd }: { chapterId: string; onA
 
 function LessonDetail({ lesson, onDelete }: { lesson: ChapterLesson; onDelete: () => void }) {
   const queryClient = useQueryClient();
+  const [importing,setImporting]=useState(false);
   const [title, setTitle] = useState(lesson.title);
   const [description, setDescription] = useState(lesson.description ?? '');
   const [videoUrl, setVideoUrl] = useState(lesson.videoUrl ?? '');
@@ -1384,14 +1387,7 @@ function LessonDetail({ lesson, onDelete }: { lesson: ChapterLesson; onDelete: (
             />
           </div>
         </div>
-        <AdminField
-          label="描述 / 笔记"
-          value={description}
-          onChange={setDescription}
-          multiline
-          rows={6}
-          placeholder="支持 Markdown（生产环境可接渲染器）"
-        />
+        <MarkdownEditor publicImages imageScope="editor-image" onBusyChange={setImporting} label="描述 / 笔记" value={description} onChange={setDescription} />
         <label className="inline-flex items-center gap-2 text-sm cursor-pointer text-neutral-700">
           <input
             type="checkbox"
@@ -1407,7 +1403,7 @@ function LessonDetail({ lesson, onDelete }: { lesson: ChapterLesson; onDelete: (
           variant="primary"
           size="sm"
           onClick={() => save.mutate()}
-          disabled={save.isPending}
+          disabled={importing || save.isPending}
         >
           {save.isPending ? '保存中…' : '保存课时'}
         </AdminButton>
@@ -1598,6 +1594,7 @@ const EMPTY_PRACTICE_FORM = {
 function PracticesTab({ courseId }: { courseId: string }) {
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [importing,setImporting]=useState(false);
   const [form, setForm] = useState(EMPTY_PRACTICE_FORM);
 
   const projectsQuery = useQuery({
@@ -1657,7 +1654,7 @@ function PracticesTab({ courseId }: { courseId: string }) {
     });
   };
 
-  const canSave = form.title.trim() && form.description.trim() && form.projectUrl.trim()
+  const canSave = !importing && form.title.trim() && form.description.trim() && form.projectUrl.trim()
     && Number(form.estimatedTime) > 0 && Number.isInteger(Number(form.estimatedTime));
 
   return (
@@ -1692,7 +1689,7 @@ function PracticesTab({ courseId }: { courseId: string }) {
           <AdminField label="项目名称" value={form.title} onChange={(title) => setForm((v) => ({ ...v, title }))} required />
           <AdminField label="项目地址" value={form.projectUrl} onChange={(projectUrl) => setForm((v) => ({ ...v, projectUrl }))} type="url" required />
         </div>
-        <AdminField label="项目说明" value={form.description} onChange={(description) => setForm((v) => ({ ...v, description }))} multiline required />
+        <MarkdownEditor publicImages imageScope="editor-image" onBusyChange={setImporting} label="项目说明" value={form.description} onChange={(description) => setForm((v) => ({ ...v, description }))} required />
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <AdminSelect
             label="难度"
@@ -1777,7 +1774,7 @@ function PracticesTab({ courseId }: { courseId: string }) {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-neutral-500 mt-1 line-clamp-2">{project.description}</p>
+                <p className="text-xs text-neutral-500 mt-1 line-clamp-2">{markdownSummary(project.description)}</p>
               </div>
               <div className="flex shrink-0 gap-1">
                 <button

@@ -380,7 +380,12 @@ describe('submission materials use shared links', () => {
     vi.mocked(hackathonsApi.createSubmission).mockResolvedValue({ id: 's1', status: 'submitted' } as never);
     const { container } = renderWithProviders(<SubmissionSection hackathonId="h1" deadline={FUTURE} submissionConfig={config} />);
     await openEditor();
-    expect(container.querySelector('input[type="file"]')).toBeNull();
+    // The only file picker reads a local document into the description, never an attachment.
+    const inputs = container.querySelectorAll('input[type="file"]');
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toHaveAttribute('accept', '.docx,.md,.txt');
+    expect(inputs[0]).not.toHaveAttribute('name');
+    expect(screen.queryByRole('button', {name:'上传图片'})).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '提交作品' }));
     expect(screen.getByRole('alert')).toHaveTextContent('请填写网盘共享链接');
     fireEvent.change(screen.getByLabelText(/网盘共享链接/), { target: { value: 'ftp://example.com' } });

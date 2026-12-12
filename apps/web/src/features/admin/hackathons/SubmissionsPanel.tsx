@@ -64,6 +64,7 @@ function safeMaterialsUrl(value?: string | null): string | null {
 
 export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
   const { showToast } = useToast();
+  const [importing,setImporting]=useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -229,17 +230,17 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
                     />
                   </div>
                   <MarkdownEditor
-                    allowImport={false}
+                    onBusyChange={setImporting}
                     label="评语"
                     value={draft.feedback}
-                    onChange={(feedback) => setDraft({ ...draft, feedback })}
+                    onChange={(feedback) => setDraft((prev) => ({ ...prev, feedback }))}
                     disabled={judgeMutation.isPending}
                   />
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => setPendingSubmit({ submission, draft })}
-                      disabled={judgeMutation.isPending || draft.score === ''}
+                      disabled={importing || judgeMutation.isPending || draft.score === ''}
                       className={ADMIN_ACTION_BUTTON_CLASS}
                     >
                       提交评审

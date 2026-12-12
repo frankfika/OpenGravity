@@ -1,3 +1,4 @@
+import { DocumentTextArea } from '../../../components/DocumentTextArea';
 /**
  * AdminForm — 公共管理后台表单与页头组件（统一温暖轻编辑体风格）
  */
@@ -121,10 +122,10 @@ export function AdminField({
         )}
       </label>
       {multiline ? (
-        <textarea
+        <DocumentTextArea
           id={id}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onValue={onChange}
           rows={rows ?? 3}
           required={required}
           disabled={disabled}

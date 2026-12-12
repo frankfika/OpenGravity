@@ -1,3 +1,6 @@
+import { DocumentTextArea } from '../../components/DocumentTextArea';
+import { markdownSummary } from '../../lib/markdownSummary';
+import { MarkdownContent } from '../../components/MarkdownContent';
 import { buttonClassName } from '../../components/ui/Button';
 import { BrandContext } from '../../lib/brand';
 import { useContext, useState } from 'react';
@@ -390,7 +393,7 @@ export function CourseDetailPage() {
     <div className="bg-neutral-50 text-neutral-900 min-h-screen">
       <Seo
         title={course.title}
-        description={course.description?.slice(0, 200) ?? ''}
+        description={markdownSummary(course.description ?? '').slice(0,200)}
         path={`/courses/${course.id}`}
         image={course.thumbnail}
         type="article"
@@ -588,9 +591,7 @@ export function CourseDetailPage() {
             <div className="max-w-3xl space-y-8">
               <div>
                 <h2 className="text-base font-semibold text-neutral-900 mb-2">课程简介</h2>
-                <p className="text-sm sm:text-base leading-relaxed text-neutral-700">
-                  {course.description}
-                </p>
+                <MarkdownContent>{course.description ?? ''}</MarkdownContent>
               </div>
 
               {learningPoints.length > 0 && (
@@ -734,9 +735,7 @@ export function CourseDetailPage() {
                     <div className="text-xs font-medium text-brand-700 mb-1">当前课时</div>
                     <h3 className="text-base font-semibold text-neutral-900">{activeLesson.title}</h3>
                     {activeLesson.description && (
-                      <p className="mt-1.5 text-sm text-neutral-600 leading-relaxed">
-                        {activeLesson.description}
-                      </p>
+                      <MarkdownContent>{activeLesson.description ?? ''}</MarkdownContent>
                     )}
                   </div>
                 )}
@@ -1029,7 +1028,7 @@ export function CourseDetailPage() {
                         </span>
                       </div>
                       <div className="p-5 flex-1 space-y-4">
-                        <p className="text-sm leading-relaxed text-neutral-700">{project.description}</p>
+                        <MarkdownContent>{project.description ?? ''}</MarkdownContent>
                         <div className="flex flex-wrap gap-3 text-xs text-neutral-500">
                           <span className="inline-flex items-center gap-1.5 tabular-nums">
                             <Clock3 className="w-3.5 h-3.5" /> {project.estimatedTime} 分钟
@@ -1268,9 +1267,9 @@ function ReviewsSection({
               </div>
               <label className="block">
                 <span className="block text-xs font-medium text-neutral-500 mb-1">内容（至少 5 字）</span>
-                <textarea
+                <DocumentTextArea
                   value={content}
-                  onChange={(e) => setContent(e.target.value)}
+                  onValue={setContent}
                   minLength={5}
                   rows={4}
                   placeholder="说说你对这门课的看法"

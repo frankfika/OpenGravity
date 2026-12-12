@@ -2,6 +2,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useRegistrationClock } from '../hackathons/useRegistrationClock';
 import { categories, eventFeed, expired, useDiscovery } from './discovery';
+import { useAuthStore } from '../../stores/authStore';
 import { Seo } from '../../components/Seo';
 import { ActivityList } from './ActivityList';
 import './HomePage.css';
@@ -10,6 +11,7 @@ export function DiscoveryPage() {
   const { kind = '' } = useParams();
   const [params] = useSearchParams();
   const topic = params.get('topic');
+  const admin = useAuthStore(s => s.user?.role === 'admin');
   const now = useRegistrationClock();
   const { entries, settings, invalid } = useDiscovery();
   const title =
@@ -22,7 +24,12 @@ export function DiscoveryPage() {
       <Link className="text-sm text-neutral-600" to="/">
         ← 返回发现
       </Link>
-      <h1 className="og-title og-star mt-6 mb-7 break-words">{title}</h1>
+      <div className="mt-6 mb-7 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="og-title og-star break-words">{title}</h1>
+        {admin && kind === 'event' && !topic && (
+          <Link className="hidden md:inline-flex rounded-full bg-brand-700 px-4 py-2 text-sm text-white" to="/admin/events?new=1">＋ 发布活动</Link>
+        )}
+      </div>
       {kind === 'event' && !topic ? (
         settings.isLoading ? (
           <p role="status">正在加载活动…</p>

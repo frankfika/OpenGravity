@@ -53,6 +53,7 @@ import {
   QuickPromptScope,
   HotKeywordScope as PrismaHotKeywordScope,
 } from '@prisma/client';
+import { DISCOVERY_MAX_BYTES } from '@secondplanet/shared-types';
 import { assertJsonSize, validateJsonValue } from './cms-config.validator';
 
 // ========== 共享 helper ==========
@@ -76,11 +77,11 @@ export function assertSafeNavPath(value: unknown, fieldName = 'path'): void {
 }
 
 /** 给 DTO 字段的 @Transform, 把 incoming value 走一遍 validateJsonValue + assertJsonSize */
-function TransformJsonField() {
+function TransformJsonField(limit?:number) {
   return Transform(({ value }) => {
     if (value === undefined) return value;
     validateJsonValue(value);
-    assertJsonSize(value);
+    assertJsonSize(value,limit);
     return value;
   });
 }
@@ -134,9 +135,9 @@ export class CreateSiteSettingDto {
   @MaxLength(100)
   key: string;
 
-  @ApiProperty({ description: 'JSON value (任意合法 JSON, ≤64KB, depth≤10)' })
+  @ApiProperty({ description: 'JSON value (任意合法 JSON, 发现内容 ≤768KB，其他 ≤64KB, depth≤10)' })
   @IsDefined()
-  @TransformJsonField()
+  @TransformJsonField(DISCOVERY_MAX_BYTES)
   valueJson: unknown;
 
   @ApiPropertyOptional({ enum: SiteSettingScope })
@@ -154,7 +155,7 @@ export class CreateSiteSettingDto {
 export class UpdateSiteSettingDto {
   @ApiPropertyOptional()
   @IsOptional()
-  @TransformJsonField()
+  @TransformJsonField(DISCOVERY_MAX_BYTES)
   valueJson?: unknown;
 
   @ApiPropertyOptional({ enum: SiteSettingScope })

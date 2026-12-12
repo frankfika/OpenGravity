@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ImagePlus, Upload } from 'lucide-react';
+import { ImportError, importDocument, type DocumentSource } from '../lib/documentImport';
 import { uploadsApi } from '../lib/uploadsApi';
 import { MarkdownContent } from './MarkdownContent';
 
 interface Props {
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, imported?: boolean) => void;
   label?: string;
   id?: string;
   disabled?: boolean;
@@ -14,7 +15,7 @@ interface Props {
   maxLength?: number;
   error?: string;
   publicImages?: boolean;
-  allowImport?: boolean;
+  imageScope?: 'editor-image' | 'hackathon-content-image';
   onBusyChange?: (busy: boolean) => void;
 }
 
@@ -51,7 +52,7 @@ export function MarkdownEditor({
   disabled = false,
   required = false,
   publicImages = false,
-  allowImport = true,
+  imageScope = 'hackathon-content-image',
   placeholder,
   maxLength,
   onBusyChange,
@@ -83,13 +84,14 @@ export function MarkdownEditor({
     [onBusyChange],
   );
 
-  function change(next: string) {
+  function change(next: string, imported = false) {
     if ((maxLength && next.length > maxLength) || new TextEncoder().encode(next).length > 65535) {
       setError(maxLength ? '最多可输入 ' + maxLength + ' 个字符' : '正文过长，请缩短至 64 KB 以内');
       return false;
     }
     setError('');
-    onChange(next);
+    if (imported) onChange(next, true);
+    else onChange(next);
     return true;
   }
 
@@ -109,17 +111,19 @@ export function MarkdownEditor({
     });
   }
 
-  async function readFile(file: File, image: boolean) {
+  async function readFile(source: DocumentSource, image = false, paste = false) {
     if (locked || pending.current) return;
-    if (
-      image &&
-      (!publicImages || !imageTypes.includes(file.type) || !file.size || file.size > 8 * 1024 * 1024)
-    ) {
-      setError('请选择 8 MB 以内的 JPG、PNG 或 WebP 图片');
+    if (source instanceof File && !image && !/\.(docx|md|txt)$/i.test(source.name)) {
+      setError('请选择 .docx、.md 或 .txt 文件，旧版 Word 请先另存为 .docx');
       return;
     }
-    if (!image && (!/\.(md|txt)$/i.test(file.name) || file.size > 65535)) {
-      setError('请选择 64 KB 以内的 .md 或 .txt 文件');
+    const range = selection();
+    if (
+      image &&
+      source instanceof File &&
+      (!publicImages || !imageTypes.includes(source.type) || !source.size || source.size > 8 * 1024 * 1024)
+    ) {
+      setError('请选择 8 MB 以内的 JPG、PNG 或 WebP 图片');
       return;
     }
     const controller = new AbortController();
@@ -127,30 +131,61 @@ export function MarkdownEditor({
     onBusyChange?.(true);
     setStatus(image ? '图片上传中…' : '文稿导入中…');
     setError('');
+    async function upload(file: File) {
+      const result = await uploadsApi.upload({ scope: imageScope, file, signal: controller.signal });
+      if (!result.publicUrl) throw new Error('missing URL');
+      const url = new URL(result.publicUrl, location.origin);
+      return url.origin === location.origin ? url.pathname : url.href;
+    }
     try {
-      if (image) {
-        const result = await uploadsApi.upload({
-          scope: 'hackathon-content-image',
-          file,
+      if (image && source instanceof File) {
+        const url = await upload(source);
+        if (!controller.signal.aborted)
+          insert(
+            markdownLink(
+              true,
+              url,
+              (isImage && caption) || range.text || source.name.replace(/\.[^.]+$/, ''),
+            ),
+          );
+      } else {
+        const { text, missing } = await importDocument(source, {
+          upload: publicImages ? upload : undefined,
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        if (!result.publicUrl) throw new Error('missing URL');
-        insert(
-          markdownLink(
-            true,
-            result.publicUrl,
-            (isImage && caption) || selection().text || file.name.replace(/\.[^.]+$/, ''),
-          ),
-        );
-      } else {
-        const text = await file.text();
-        if (!controller.signal.aborted && change(value.trim() ? value + '\n\n' + text : text))
+        const next = paste
+          ? value.slice(0, range.start) + text + value.slice(range.end)
+          : value.trim()
+            ? value + '\n\n' + text
+            : text;
+        if (change(next, true)) {
           setPreview(false);
+          setAttachment(null);
+          if (missing)
+            setError(
+              missing +
+                ' 张插图已标出位置。' +
+                (publicImages
+                  ? '粘贴缺图时请撤销后导入原始 .docx，或手动补图。'
+                  : '此处不公开上传图片，请补充图片链接。'),
+            );
+          requestAnimationFrame(() => {
+            editor.current?.focus({ preventScroll: true });
+            const offset = paste ? range.start + text.length : next.length;
+            editor.current?.setSelectionRange(offset, offset);
+          });
+        }
       }
-    } catch {
+    } catch (error) {
       if (!controller.signal.aborted)
-        setError(image ? '图片上传失败，请重试或填写图片地址' : '文件读取失败，请重试');
+        setError(
+          error instanceof ImportError
+            ? error.message
+            : image
+              ? '图片上传失败，请重试或填写图片地址'
+              : '文稿读取失败，原文已保留，请检查文档后重试',
+        );
     } finally {
       if (!controller.signal.aborted) {
         pending.current = null;
@@ -223,15 +258,15 @@ export function MarkdownEditor({
               上传图片
             </button>
           )}
-{allowImport && (          <button
+          <button
             type="button"
             disabled={locked}
             className={toolbarButton + ' inline-flex items-center gap-1'}
             onClick={() => importer.current?.click()}
           >
             <Upload size={13} />
-            导入文稿
-          </button>)}
+            导入 Word / 文稿
+          </button>
           <button
             type="button"
             disabled={busy}
@@ -260,10 +295,10 @@ export function MarkdownEditor({
             }}
           />
         )}
-{allowImport && (        <input
+        <input
           ref={importer}
           type="file"
-          accept=".md,.txt,text/plain,text/markdown"
+          accept=".docx,.md,.txt"
           aria-label={label === '活动介绍' ? '导入活动介绍文稿' : '导入文稿文件'}
           className="hidden"
           disabled={locked}
@@ -272,7 +307,7 @@ export function MarkdownEditor({
             e.target.value = '';
             if (file) void readFile(file, false);
           }}
-        />)}
+        />
         {attachment && (
           <div
             className="space-y-2 border-b border-neutral-200 p-3"
@@ -345,20 +380,33 @@ export function MarkdownEditor({
             aria-describedby={error || fieldError ? fieldId + '-error' : undefined}
             onChange={(event) => change(event.target.value)}
             onPaste={(event) => {
-              const file = event.clipboardData.files?.[0];
-              if (file && publicImages) {
+              const data = event.clipboardData;
+              const files = Array.from(data.files || []);
+              const html = data.getData?.('text/html') || '';
+              const text = data.getData?.('text/plain') || '';
+              if (html && /<(?:p|h[1-6]|img|table|li|strong|b|a|v:imagedata)\b|mso-/i.test(html)) {
                 event.preventDefault();
-                void readFile(file, true);
+                void readFile({ html, files, rtf: data.getData('text/rtf') }, false, true);
+              } else if (files.length && (publicImages || /\.docx$/i.test(files[0].name))) {
+                event.preventDefault();
+                void readFile(files[0], !/\.(docx|txt|md)$/i.test(files[0].name), true);
+              } else if (text.includes('\n')) {
+                event.preventDefault();
+                const { start, end } = selection();
+                if (change(value.slice(0, start) + text + value.slice(end), true))
+                  requestAnimationFrame(() =>
+                    editor.current?.setSelectionRange(start + text.length, start + text.length),
+                  );
               }
             }}
             onDragOver={(event) => {
-              if (publicImages && event.dataTransfer.types.includes('Files')) event.preventDefault();
+              if (event.dataTransfer.types.includes('Files')) event.preventDefault();
             }}
             onDrop={(event) => {
               const file = event.dataTransfer.files?.[0];
-              if (file && publicImages) {
+              if (file) {
                 event.preventDefault();
-                void readFile(file, true);
+                void readFile(file, !/\.(docx|md|txt|doc)$/i.test(file.name));
               }
             }}
             className="block min-h-32 w-full resize-y bg-transparent p-4 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-inset focus:ring-brand-500/30"
@@ -372,7 +420,7 @@ export function MarkdownEditor({
       ) : (
         publicImages && (
           <p className="text-xs text-neutral-600">
-            可粘贴或拖入图片，单张不超过 8 MB。上传后图片可公开访问。
+            支持粘贴或导入 .docx、.md、.txt。插图上传后公开可读，单张不超过 8 MB。
           </p>
         )
       )}

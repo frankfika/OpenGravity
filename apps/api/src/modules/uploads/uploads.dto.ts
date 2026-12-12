@@ -5,7 +5,7 @@ import { IsString, IsIn, IsNumber, IsOptional, IsUUID, Min, MaxLength } from 'cl
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UploadScope } from './uploads.config';
 
-const uploadScopes: UploadScope[] = ['lesson-video', 'resource', 'course-thumbnail', 'degree-thumbnail', 'hackathon-content-image', 'hackathon-banner', 'hackathon-portrait-banner', 'hackathon-judge-avatar', 'hackathon-sponsor-logo', 'hackathon-application-file', 'user-avatar'];
+const uploadScopes: UploadScope[] = ['lesson-video', 'resource', 'course-thumbnail', 'degree-thumbnail', 'editor-image', 'hackathon-content-image', 'hackathon-banner', 'hackathon-portrait-banner', 'hackathon-judge-avatar', 'hackathon-sponsor-logo', 'hackathon-application-file', 'user-avatar'];
 
 export class SignUploadDto {
   @ApiProperty({ enum: uploadScopes })

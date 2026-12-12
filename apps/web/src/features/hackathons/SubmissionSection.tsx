@@ -248,6 +248,7 @@ function SubmissionEditor({ submission, saving, onSave, onDownload, config }: {
   onDownload: (submissionId: string, index: number) => void;
   config?: HackathonSubmissionConfig | null;
 }) {
+  const [importing,setImporting]=useState(false);
   const [title, setTitle] = useState(submission?.title ?? '');
   const [description, setDescription] = useState(submission?.description ?? '');
   const [demoUrl, setDemoUrl] = useState(submission?.demoUrl ?? '');
@@ -265,7 +266,7 @@ function SubmissionEditor({ submission, saving, onSave, onDownload, config }: {
     { key: 'materialsUrl', configKey: 'attachments', label: '网盘共享链接', value: materialsUrl, setValue: setMaterialsUrl },
   ] as const;
   const save = (status: 'draft' | 'submitted') => {
-    if (saving) return;
+    if (saving || importing) return;
     const errors: Record<string, string> = {};
     if (!title.trim()) errors.title = '请填写作品标题';
     if (!description.trim()) errors.description = '请填写作品介绍';
@@ -309,7 +310,7 @@ function SubmissionEditor({ submission, saving, onSave, onDownload, config }: {
   return (
     <form onSubmit={submit} noValidate className="space-y-5 p-5">
       <EditorInput label="作品标题" required value={title} onChange={(value) => { setTitle(value); setFieldErrors((e) => ({ ...e, title: undefined })); }} maxLength={120} error={fieldErrors.title} />
-      <MarkdownEditor allowImport={false} label="作品介绍" required maxLength={5000} value={description} disabled={saving}
+      <MarkdownEditor onBusyChange={setImporting} label="作品介绍" required maxLength={5000} value={description} disabled={saving}
         error={fieldErrors.description} onChange={(value) => {
           setDescription(value);
           setFieldErrors((e) => ({ ...e, description: undefined }));
@@ -344,9 +345,9 @@ function SubmissionEditor({ submission, saving, onSave, onDownload, config }: {
       )}
       <div className="sticky bottom-0 border-t border-neutral-200 bg-neutral-0 py-3 flex gap-3">
         {submission?.status !== 'submitted' && (
-          <Button type="button" variant="secondary" fullWidth disabled={saving} onClick={() => save('draft')}>保存草稿</Button>
+          <Button type="button" variant="secondary" fullWidth disabled={saving || importing} onClick={() => save('draft')}>保存草稿</Button>
         )}
-        <Button type="submit" fullWidth isLoading={saving}>{submission?.status === 'submitted' ? '保存修改' : '提交作品'}</Button>
+        <Button type="submit" fullWidth disabled={importing} isLoading={saving}>{submission?.status === 'submitted' ? '保存修改' : '提交作品'}</Button>
       </div>
     </form>
   );

@@ -1,3 +1,4 @@
+import { MarkdownContent } from '../../components/MarkdownContent';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, ExternalLink, Github, Linkedin, Star, Users } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
@@ -119,7 +120,7 @@ export function InstructorDetailPage() {
         {instructor.bio && (
           <section className="mt-10 rounded-2xl border border-neutral-200/80 bg-neutral-0 p-6 sm:p-8 shadow-sm max-w-3xl">
             <h2 className="text-lg font-bold text-neutral-900">讲师简介</h2>
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-neutral-600">{instructor.bio}</p>
+            <MarkdownContent>{instructor.bio ?? ''}</MarkdownContent>
           </section>
         )}
 

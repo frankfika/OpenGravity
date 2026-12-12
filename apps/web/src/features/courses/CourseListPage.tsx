@@ -1,3 +1,4 @@
+import { markdownSummary } from '../../lib/markdownSummary';
 /**
  * CourseListPage — P1-2 升级版(按 mock-course-list.html 重写)
  *
@@ -617,7 +618,7 @@ function CourseCardLink({ course }: { course: Course }) {
         <h3 className="text-[15px] font-semibold text-neutral-900 group-hover:text-brand-700 transition-colors leading-snug line-clamp-1">
           {course.title}
         </h3>
-        <p className="mt-1 text-xs text-neutral-500 line-clamp-1">{course.description}</p>
+        <p className="mt-1 text-xs text-neutral-500 line-clamp-1">{markdownSummary(course.description ?? '')}</p>
 
         <div className="mt-auto pt-3 flex items-center justify-between gap-2 text-xs text-neutral-500">
           <div className="flex items-center gap-1.5 min-w-0">

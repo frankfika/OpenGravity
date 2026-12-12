@@ -1,3 +1,4 @@
+import { markdownSummary } from '../../lib/markdownSummary';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -231,7 +232,7 @@ export function DegreeListPage() {
                         </h2>
                       </Link>
                       <p className="mt-1.5 text-sm text-neutral-600 leading-relaxed max-w-3xl">
-                        {degree.description}
+                        {markdownSummary(degree.description ?? '')}
                       </p>
 
                       {/* 适合人群 + 路线体量指标 */}

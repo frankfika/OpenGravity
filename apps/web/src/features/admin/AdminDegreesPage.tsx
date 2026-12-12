@@ -1,3 +1,4 @@
+import { MarkdownEditor } from '../../components/MarkdownEditor';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Trash2, Edit2, Sparkles, Check, X } from 'lucide-react';
@@ -72,6 +73,7 @@ function learningPointsToPayload(v: string): string[] {
 export function AdminDegreesPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [importing,setImporting]=useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [pendingDelete, setPendingDelete] = useState<Degree | null>(null);
 
@@ -191,6 +193,7 @@ export function AdminDegreesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (importing) return;
     const payload = {
       title: form.title,
       description: form.description,
@@ -283,12 +286,11 @@ export function AdminDegreesPage() {
             onChange={(v) => setForm({ ...form, title: v })}
           />
           <div className="mt-4">
-            <AdminField
+            <MarkdownEditor publicImages imageScope="editor-image" onBusyChange={setImporting}
               label="学位描述"
-              multiline
               required
               value={form.description}
-              onChange={(v) => setForm({ ...form, description: v })}
+              onChange={(description) => setForm(prev => ({ ...prev, description }))}
             />
           </div>
           <div className="grid md:grid-cols-3 gap-4 mt-4">
@@ -441,7 +443,7 @@ export function AdminDegreesPage() {
           </div>
 
           <div className="flex gap-2 mt-6 pt-4 border-t border-neutral-200/80">
-            <AdminButton type="submit" disabled={isSubmitting}>
+            <AdminButton type="submit" disabled={importing || isSubmitting}>
               {editingId ? '保存修改' : '保存学位'}
             </AdminButton>
             <AdminButton type="button" variant="secondary" onClick={resetForm}>
