@@ -176,3 +176,77 @@ test.describe('hackathon pages axe gate', () => {
     await axe(page, 'admin-people');
   });
 });
+
+test('管理员分区编辑图文，保存后游客可读，普通账号不能修改公告', async ({ page, isMobile, browser }) => {
+  test.skip(isMobile, '后台在桌面端编辑，公开页同时验证窄屏');
+  await login(page, ADMIN.email, ADMIN.password);
+  await page.goto('/admin/hackathons/' + hackathonId);
+  const editor = (name: string) => page.getByRole('group', { name, exact: true });
+  const text = (name: string) => editor(name).getByRole('textbox').first();
+  const rules = editor('比赛规则');
+  await text('赛事介绍').fill('## 赛程安排\n\n**欢迎参加**');
+  await text('奖项说明').fill('|名次|奖励|\n|---|---|\n|第一名|纪念奖杯|');
+  await text('比赛规则').fill('## 组队要求\n\n');
+  if (process.env.E2E_STORAGE_ENABLED === 'true') {
+    await rules
+      .locator('input[type=file][accept*="image/png"]')
+      .setInputFiles('public/images/open-gravity.webp');
+    await expect(text('比赛规则')).toHaveValue(/!\[open-gravity\].*hackathons\/content\//);
+  } else {
+    await rules.getByRole('button', { name: '图片', exact: true }).click();
+    await rules.getByLabel('图片地址').fill('/images/open-gravity.webp');
+    await rules.getByLabel('图片说明').fill('open-gravity');
+    await rules.getByRole('button', { name: '插入图片' }).click();
+  }
+  await rules.getByRole('button', { name: '预览' }).click();
+  await expect(rules.getByRole('img', { name: 'open-gravity' })).toBeVisible();
+  await page.getByRole('button', { name: '保存基础信息' }).click();
+  await expect(page.getByText('黑客松设置已保存')).toBeVisible();
+  await page.reload();
+  await expect(text('奖项说明')).toHaveValue(/纪念奖杯/);
+  await expect(text('比赛规则')).toHaveValue(/open-gravity/);
+  await page.getByRole('tab', { name: '作品设置' }).click();
+  await text('作品提交要求').fill('- **提交演示视频**');
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith('/hackathons/' + hackathonId) && r.request().method() === 'PATCH',
+  );
+  await page.getByRole('button', { name: '保存作品设置' }).click();
+  expect((await saved).ok()).toBeTruthy();
+  await page.getByRole('tab', { name: '赛事公告' }).click();
+  await page.getByLabel(/公告标题/).fill('赛程更新');
+  await text('公告正文').fill('## 新赛程');
+  await page.getByRole('tab', { name: '基础信息' }).click();
+  await page.getByRole('tab', { name: '赛事公告' }).click();
+  await expect(text('公告正文')).toHaveValue('## 新赛程');
+  await page.getByRole('button', { name: '发布公告' }).click();
+  await page.getByRole('button', { name: '编辑公告' }).click();
+  await text('公告正文').fill('## 最终赛程\n\n![公告图](/images/open-gravity.webp)');
+  await page.getByRole('button', { name: '保存公告' }).click();
+  await expect(page.getByText('公告已更新')).toBeVisible();
+  const guest = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  try {
+    await guest.goto('/hackathons/' + hackathonId);
+    await expect(guest.getByRole('heading', { name: '赛程安排' })).toBeVisible();
+    await guest.getByRole('link', { name: '规则与奖项' }).click();
+    await expect(guest.getByRole('heading', { name: '组队要求' })).toBeVisible();
+    await expect(guest.getByRole('cell', { name: '纪念奖杯' })).toBeVisible();
+    await expect(guest.locator('strong', { hasText: '提交演示视频' })).toBeVisible();
+    const image = guest.getByRole('img', { name: 'open-gravity' });
+    await image.scrollIntoViewIfNeeded();
+    await expect.poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await guest.getByRole('link', { name: /公告/ }).click();
+    await expect(guest.getByRole('heading', { name: '最终赛程' })).toBeVisible();
+    await expect(guest.getByRole('img', { name: '公告图' })).toBeVisible();
+    const path = '/api/v1/hackathons/' + hackathonId + '/announcements';
+    const [item] = await (await guest.request.get(path)).json();
+    await login(guest, STUDENT.email, STUDENT.password);
+    const denied = await authedRequest(guest.context(), guest, 'PATCH', path + '/' + item.id, {
+      title: '不能覆盖',
+      content: '未授权',
+    });
+    expect(denied.status()).toBe(403);
+  } finally {
+    await guest.close();
+  }
+});

@@ -1,3 +1,6 @@
+import { MarkdownContent } from '../../../components/MarkdownContent';
+import { MarkdownEditor } from '../../../components/MarkdownEditor';
+import { markdownSummary } from '../../../lib/markdownSummary';
 /**
  * SubmissionsPanel — 黑客松「作品 / 评审」面板 (P1-3 / P1-4)
  *
@@ -148,7 +151,7 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
                 {submission.score ?? '—'}
               </div>
               <div className="col-span-3 min-w-0">
-                <div className="text-xs text-neutral-600 truncate">{submission.feedback || '—'}</div>
+                <div className="text-xs text-neutral-600 truncate">{markdownSummary(submission.feedback || '') || '—'}</div>
                 {submission.scoredBy?.name && (
                   <div className="text-[11px] text-neutral-500 truncate">
                     评审人: {submission.scoredBy.name}
@@ -173,7 +176,7 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
                     <div><dt className="text-neutral-500">提交人</dt><dd className="mt-1 break-words">{submission.user?.name || submission.userId || '未知'}</dd></div>
                     <div><dt className="text-neutral-500">提交时间</dt><dd className="mt-1">{submission.submittedAt ? new Date(submission.submittedAt).toLocaleString('zh-CN') : '尚未提交'}</dd></div>
                   </dl>
-                  <div><h4 className="text-xs font-semibold text-neutral-700">作品介绍</h4><p className="mt-2 whitespace-pre-wrap break-words text-sm text-neutral-800">{submission.description || '未填写介绍'}</p></div>
+                  <div><h4 className="text-xs font-semibold text-neutral-700">作品介绍</h4><MarkdownContent>{submission.description || '未填写介绍'}</MarkdownContent></div>
                   <dl className="space-y-3 text-sm">
                     {[
                       { label: '演示地址', url: submission.demoUrl },
@@ -203,7 +206,7 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
                       ))}
                     </div>
                   )}
-                  {submission.feedback && <div><h4 className="text-xs font-semibold text-neutral-700">完整评语</h4><p className="mt-2 whitespace-pre-wrap break-words text-sm">{submission.feedback}</p></div>}
+                  {submission.feedback && <div><h4 className="text-xs font-semibold text-neutral-700">完整评语</h4><MarkdownContent>{submission.feedback}</MarkdownContent></div>}
                 </section>
               )}
               {editingId === submission.id && (
@@ -225,11 +228,12 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
                       options={STATUS_OPTIONS}
                     />
                   </div>
-                  <AdminField
+                  <MarkdownEditor
+                    allowImport={false}
                     label="评语"
                     value={draft.feedback}
                     onChange={(feedback) => setDraft({ ...draft, feedback })}
-                    multiline
+                    disabled={judgeMutation.isPending}
                   />
                   <div className="flex gap-2">
                     <button

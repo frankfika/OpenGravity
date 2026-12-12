@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { MarkdownEditor } from '../../../components/MarkdownEditor';
+import { useCallback, useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Gift,
@@ -13,6 +14,7 @@ import { useToast } from '../../../components/auth/Toast';
 import { useAuthStore } from '../../../stores/authStore';
 
 interface InvitationsPanelProps {
+  onBusyChange?: (busy:boolean) => void;
   hackathonId: string;
   hackathonTitle?: string;
   allowInvitations?: boolean;
@@ -24,6 +26,7 @@ interface InvitationsPanelProps {
 }
 
 export function InvitationsPanel({
+  onBusyChange,
   hackathonId,
   hackathonTitle,
   allowInvitations: initialAllow = false,
@@ -33,6 +36,11 @@ export function InvitationsPanel({
   inviteRewardMaxCount: initialRewardMaxCount = null,
   onConfigSaved,
 }: InvitationsPanelProps) {
+  const [busy, setBusy] = useState(false);
+  const handleBusy = useCallback((value: boolean) => {
+    setBusy(value);
+    onBusyChange?.(value);
+  }, [onBusyChange]);
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const [allowInvitations, setAllowInvitations] = useState(initialAllow);
@@ -128,7 +136,7 @@ export function InvitationsPanel({
           </div>
           <button
             type="button"
-            disabled={saveConfigMutation.isPending}
+            disabled={busy || saveConfigMutation.isPending}
             onClick={() => saveConfigMutation.mutate()}
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-4 text-xs font-semibold hover:bg-brand-900 transition-colors disabled:opacity-50"
           >
@@ -193,17 +201,10 @@ export function InvitationsPanel({
                 className="w-full h-10 rounded-lg border border-neutral-300 bg-neutral-0 px-3 text-sm text-neutral-900"
               />
             </label>
-            <label className="md:col-span-6 block space-y-1">
-              <span className="text-xs font-medium text-neutral-700">奖励说明文案（展示在邀请抽屉与海报中）</span>
-              <input
-                type="text"
-                maxLength={1000}
-                value={inviteRewardText}
-                onChange={(e) => setInviteRewardText(e.target.value)}
-                placeholder="例如：每成功邀请 1 位好友报名即得 50 积分，满 3 人送周边"
-                className="w-full h-10 rounded-lg border border-neutral-300 bg-neutral-0 px-3 text-sm text-neutral-900"
-              />
-            </label>
+            <div className="md:col-span-6">
+              <MarkdownEditor label="奖励说明文案" maxLength={1000} publicImages disabled={saveConfigMutation.isPending}
+                onBusyChange={handleBusy} value={inviteRewardText} onChange={setInviteRewardText} />
+            </div>
           </div>
         )}
       </div>

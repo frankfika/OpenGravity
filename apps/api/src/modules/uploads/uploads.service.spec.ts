@@ -40,6 +40,20 @@ describe('UploadsService', () => {
     service = module.get(UploadsService);
   });
 
+  it('allows only admins to upload inline images and never changes posters', async () => {
+    const scope = 'hackathon-content-image' as const;
+    const admin = {userId:'admin', role:'admin'};
+    const dto = { scope, filename:'image.png', mimeType:'image/png', size:128 };
+    await expect(service.sign(dto, user)).rejects.toThrow(ForbiddenException);
+    await expect(service.sign({...dto, refId:'h1'}, admin)).rejects.toThrow(BadRequestException);
+    await expect(service.sign({...dto, mimeType:'image/svg+xml'}, admin)).rejects.toThrow(BadRequestException);
+    mockStorage.headObject.mockResolvedValueOnce({size:128, contentType:'image/png'});
+    const result = await service.complete({scope, key:'hackathons/content/admin/test.png'},admin);
+    expect(result.publicUrl).toContain('/hackathons/content/admin/test.png');
+    expect(result.writtenBack).toBe(false);
+    expect(mockPrisma.hackathon.update).not.toHaveBeenCalled();
+  });
+
   it('uses actual object metadata and accepts an allowed upload', async () => {
     mockStorage.headObject.mockResolvedValue({ key, size: 1024, contentType: 'image/png; charset=binary' });
 

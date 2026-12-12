@@ -259,6 +259,11 @@ export const hackathonsApi = {
     return data;
   },
 
+  updateAnnouncement: async (id: string, announcementId: string, payload: CreateAnnouncementRequest): Promise<Announcement> => {
+    const { data } = await api.patch(`${PREFIX}/${id}/announcements/${announcementId}`, payload);
+    return data;
+  },
+
   getMySubmissions: async (id: string): Promise<Submission[]> => {
     const { data } = await api.get(`${PREFIX}/${id}/submissions`);
     return data;

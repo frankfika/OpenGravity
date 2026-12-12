@@ -14,6 +14,15 @@ const config = {
 } as ConfigService;
 
 describe('S3StorageService', () => {
+  it('浏览器直传签名不预填空文件的 CRC32', async () => {
+    const service = new S3StorageService(config);
+    service.onModuleInit();
+    const { uploadUrl } = await service.presignUpload('hackathons/content/body.webp', 'image/webp', 600);
+    const params = new URL(uploadUrl).searchParams;
+    expect(params.has('X-Amz-Signature')).toBe(true);
+    expect(params.has('x-amz-checksum-crc32')).toBe(false);
+  });
+
   it('对象不存在返回 null, 存储故障转为受控 503', async () => {
     const service = new S3StorageService(config);
     service.onModuleInit();

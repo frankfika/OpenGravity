@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MarkdownEditor } from './MarkdownEditor';
 import { MarkdownContent } from './MarkdownContent';
 import { markdownSummary } from '../lib/markdownSummary';
@@ -66,5 +66,44 @@ describe('activity description rendering', () => {
 
   it('produces readable card summaries from formatting and links', () => {
     expect(markdownSummary('## 活动介绍\n\n**欢迎**参与 [比赛](https://example.com)\n- 项目展示')).toBe('活动介绍 欢迎参与 比赛 项目展示');
+  });
+});
+
+describe('independent Markdown editors', () => {
+  it('pastes an image into the selected field without changing the other editor or poster', async () => {
+    const { uploadsApi } = await import('../lib/uploadsApi');
+    const upload = vi.spyOn(uploadsApi, 'upload').mockResolvedValue({publicUrl:'/ai-academy/hackathons/content/img.webp'} as never);
+    function Pair() {
+      const [first,setFirst]=useState('第一段');
+      const [second,setSecond]=useState('奖励');
+      return <><MarkdownEditor label="规则" publicImages value={first} onChange={setFirst}/>
+        <MarkdownEditor label="奖项" publicImages value={second} onChange={setSecond}/></>;
+    }
+    const view=render(<Pair/>);
+    const [first, second] = screen.getAllByRole('textbox') as HTMLTextAreaElement[];
+    expect(first.id).not.toBe(second.id);
+    second.setSelectionRange(1,1);
+    const file=new File(['sample'],'奖品.webp',{type:'image/webp'});
+    fireEvent.paste(second,{clipboardData:{files:[file]}});
+    await waitFor(()=>expect(second.value).toBe('奖![奖品](</ai-academy/hackathons/content/img.webp>)励'));
+    expect(first.value).toBe('第一段');
+    expect(upload.mock.calls[0][0].scope).toBe('hackathon-content-image');
+    expect(upload.mock.calls[0][0].refId).toBeUndefined();
+    view.unmount();
+    upload.mockRestore();
+  });
+  it('retains text if the image fails and rejects unsupported files', async () => {
+    const { uploadsApi }=await import('../lib/uploadsApi');
+    const upload=vi.spyOn(uploadsApi,'upload').mockRejectedValue(new Error('offline'));
+    render(<MarkdownEditor value="保留" onChange={vi.fn()} publicImages/>);
+    const area=screen.getByRole('textbox');
+    fireEvent.drop(area,{dataTransfer:{files:[new File(['x'],'x.svg',{type:'image/svg+xml'})]}});
+    expect(screen.getByRole('alert')).toHaveTextContent('8 MB');
+    expect(upload).not.toHaveBeenCalled();
+    fireEvent.drop(area,{dataTransfer:{files:[new File(['x'],'x.png',{type:'image/png'})]}});
+    await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('图片上传失败'));
+    expect(area).toHaveValue('保留');
+    expect(area).not.toHaveAttribute('readonly');
+    upload.mockRestore();
   });
 });

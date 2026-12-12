@@ -1,3 +1,4 @@
+import { MarkdownEditor } from '../../../components/MarkdownEditor';
 import { Save } from 'lucide-react';
 import type { HackathonSubmissionConfig } from '@secondplanet/shared-types';
 import { AdminField, ADMIN_ACTION_BUTTON_CLASS } from '../components/AdminForm';
@@ -26,13 +27,14 @@ interface Props {
   deadline: string;
   requirements: string;
   saving: boolean;
+  onBusyChange?: (busy: boolean) => void;
   onConfigChange: (config: HackathonSubmissionConfig) => void;
   onDeadlineChange: (value: string) => void;
   onRequirementsChange: (value: string) => void;
   onSave: () => void;
 }
 
-export function SubmissionSettings({ config, deadline, requirements, saving, onConfigChange, onDeadlineChange, onRequirementsChange, onSave }: Props) {
+export function SubmissionSettings({ config, deadline, requirements, saving, onBusyChange, onConfigChange, onDeadlineChange, onRequirementsChange, onSave }: Props) {
   function updateField(key: keyof HackathonSubmissionConfig['fields'], enabled: boolean, required: boolean) {
     onConfigChange({ ...config, fields: { ...config.fields, [key]: { enabled, required: enabled && required } } });
   }
@@ -57,7 +59,7 @@ export function SubmissionSettings({ config, deadline, requirements, saving, onC
             ))}
           </div>
           <AdminField label="作品提交截止（留空则使用活动结束时间）" type="datetime-local" value={deadline} onChange={onDeadlineChange} />
-          <AdminField label="作品提交要求" value={requirements} onChange={onRequirementsChange} multiline placeholder="说明作品内容、演示方式或附件格式要求" />
+          <MarkdownEditor publicImages onBusyChange={onBusyChange} disabled={saving} label="作品提交要求" value={requirements} onChange={onRequirementsChange} placeholder="说明作品内容、演示方式或附件格式要求" />
         </>
       )}
       <button type="button" onClick={onSave} disabled={saving} className={ADMIN_ACTION_BUTTON_CLASS}><Save className="h-4 w-4" />{saving ? '保存中…' : '保存作品设置'}</button>

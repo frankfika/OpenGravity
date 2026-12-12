@@ -5,9 +5,11 @@ import { IsString, IsIn, IsNumber, IsOptional, IsUUID, Min, MaxLength } from 'cl
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UploadScope } from './uploads.config';
 
+const uploadScopes: UploadScope[] = ['lesson-video', 'resource', 'course-thumbnail', 'degree-thumbnail', 'hackathon-content-image', 'hackathon-banner', 'hackathon-portrait-banner', 'hackathon-judge-avatar', 'hackathon-sponsor-logo', 'hackathon-application-file', 'user-avatar'];
+
 export class SignUploadDto {
-  @ApiProperty({ enum: ['lesson-video', 'resource', 'course-thumbnail', 'degree-thumbnail', 'hackathon-banner', 'hackathon-portrait-banner', 'hackathon-judge-avatar', 'hackathon-sponsor-logo', 'hackathon-application-file', 'user-avatar'] })
-  @IsIn(['lesson-video', 'resource', 'course-thumbnail', 'degree-thumbnail', 'hackathon-banner', 'hackathon-portrait-banner', 'hackathon-judge-avatar', 'hackathon-sponsor-logo', 'hackathon-application-file', 'user-avatar'])
+  @ApiProperty({ enum: uploadScopes })
+  @IsIn(uploadScopes)
   scope: UploadScope;
 
   @ApiProperty({ description: '原始文件名, 用于扩展名推断' })
@@ -37,8 +39,8 @@ export class CompleteUploadDto {
   @MaxLength(1024)
   key: string;
 
-  @ApiProperty({ enum: ['lesson-video', 'resource', 'course-thumbnail', 'degree-thumbnail', 'hackathon-banner', 'hackathon-portrait-banner', 'hackathon-judge-avatar', 'hackathon-sponsor-logo', 'hackathon-application-file', 'user-avatar'] })
-  @IsIn(['lesson-video', 'resource', 'course-thumbnail', 'degree-thumbnail', 'hackathon-banner', 'hackathon-portrait-banner', 'hackathon-judge-avatar', 'hackathon-sponsor-logo', 'hackathon-application-file', 'user-avatar'])
+  @ApiProperty({ enum: uploadScopes })
+  @IsIn(uploadScopes)
   scope: UploadScope;
 
   @ApiPropertyOptional({ description: '目标 entity id；报名附件使用 hackathonId' })

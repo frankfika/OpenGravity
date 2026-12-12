@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { MarkdownEditor } from '../../../components/MarkdownEditor';
+import { MarkdownContent } from '../../../components/MarkdownContent';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../../lib/api';
 import { hackathonsApi, type HackathonJudge } from '../../../lib/hackathonsApi';
@@ -47,7 +49,15 @@ interface JudgeForm {
 
 const emptyJudgeForm: JudgeForm = { name: '', userId: '', title: '', bio: '', role: 'judge' };
 
-export function JudgesPanel({ hackathonId }: { hackathonId: string }) {
+export function JudgesPanel({ hackathonId, onBusyChange }: {
+  hackathonId: string;
+  onBusyChange?: (busy: boolean) => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const handleBusy = useCallback((busy: boolean) => {
+    setUploading(busy);
+    onBusyChange?.(busy);
+  }, [onBusyChange]);
   const [newJudge, setNewJudge] = useState<JudgeForm>(emptyJudgeForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<JudgeForm>(emptyJudgeForm);
@@ -80,7 +90,7 @@ export function JudgesPanel({ hackathonId }: { hackathonId: string }) {
         // 空串 = 解绑账号(后端把空串归一成 null), 传 undefined 反而改不掉
         userId: payload.userId.trim(),
         title: payload.title.trim() || undefined,
-        bio: payload.bio.trim() || undefined,
+        bio: payload.bio.trim(),
         role: payload.role,
       }),
     successMessage: '评委已更新',
@@ -132,7 +142,11 @@ export function JudgesPanel({ hackathonId }: { hackathonId: string }) {
                   <AdminField label="姓名" required value={draft.name} onChange={(name) => setDraft({ ...draft, name })} />
                   <AdminField label="评委账号 userId" value={draft.userId} onChange={(userId) => setDraft({ ...draft, userId })} placeholder="评委登录账号的 userId" />
                   <AdminField label="身份 / 头衔" value={draft.title} onChange={(title) => setDraft({ ...draft, title })} />
-                  <AdminField label="简介" value={draft.bio} onChange={(bio) => setDraft({ ...draft, bio })} multiline />
+                  <MarkdownEditor
+                    label="评委简介" publicImages value={draft.bio}
+                    onChange={(bio) => setDraft((prev) => ({ ...prev, bio }))}
+                    disabled={uploading || updateMutation.isPending} onBusyChange={handleBusy}
+                  />
                   <div className="flex gap-2">
                     <select
                       aria-label="评委角色"
@@ -147,12 +161,12 @@ export function JudgesPanel({ hackathonId }: { hackathonId: string }) {
                     <button
                       type="button"
                       onClick={() => updateMutation.mutate({ judgeId: judge.id, payload: draft })}
-                      disabled={updateMutation.isPending || !draft.name.trim()}
+                      disabled={uploading || updateMutation.isPending || !draft.name.trim()}
                       className={ADMIN_ACTION_BUTTON_CLASS}
                     >
                       保存
                     </button>
-                    <button type="button" onClick={() => setEditingId(null)} className={ADMIN_OUTLINE_BUTTON_CLASS}>
+                    <button type="button" disabled={uploading || updateMutation.isPending} onClick={() => setEditingId(null)} className={ADMIN_OUTLINE_BUTTON_CLASS}>
                       取消
                     </button>
                   </div>
@@ -173,6 +187,7 @@ export function JudgesPanel({ hackathonId }: { hackathonId: string }) {
                   <button
                     type="button"
                     aria-label={`编辑评委 ${judge.name}`}
+                    disabled={uploading || updateMutation.isPending}
                     onClick={() => beginEdit(judge)}
                     className="rounded-lg px-2 min-w-[32px] min-h-[32px] text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 transition-colors"
                   >
@@ -181,12 +196,19 @@ export function JudgesPanel({ hackathonId }: { hackathonId: string }) {
                   <button
                     type="button"
                     aria-label={`删除评委 ${judge.name}`}
+                    disabled={uploading || updateMutation.isPending}
                     onClick={() => setPendingDelete(judge)}
                     className="rounded-lg text-danger-700 hover:bg-danger-100 px-2 min-w-[32px] min-h-[32px] transition-colors"
                   >
                     ×
                   </button>
                 </div>
+              )}
+              {editingId !== judge.id && judge.bio && (
+                <details className="pl-6 text-sm">
+                  <summary className="cursor-pointer text-brand-700">查看简介</summary>
+                  <MarkdownContent>{judge.bio}</MarkdownContent>
+                </details>
               )}
             </li>
           ))}
@@ -199,7 +221,11 @@ export function JudgesPanel({ hackathonId }: { hackathonId: string }) {
         <AdminField label="评委姓名" required value={newJudge.name} onChange={(name) => setNewJudge({ ...newJudge, name })} />
         <AdminField label="评委账号 userId" value={newJudge.userId} onChange={(userId) => setNewJudge({ ...newJudge, userId })} placeholder="评委登录账号的 userId(决定谁能评审)" />
         <AdminField label="身份 / 头衔" value={newJudge.title} onChange={(title) => setNewJudge({ ...newJudge, title })} />
-        <AdminField label="简介" value={newJudge.bio} onChange={(bio) => setNewJudge({ ...newJudge, bio })} multiline />
+        <MarkdownEditor
+          label="评委简介" publicImages value={newJudge.bio}
+          onChange={(bio) => setNewJudge((prev) => ({ ...prev, bio }))}
+          disabled={uploading || addMutation.isPending} onBusyChange={handleBusy}
+        />
         <div className="flex gap-2">
           <select
             aria-label="新增评委角色"
@@ -214,7 +240,7 @@ export function JudgesPanel({ hackathonId }: { hackathonId: string }) {
           <button
             type="button"
             onClick={() => addMutation.mutate(newJudge)}
-            disabled={addMutation.isPending || !newJudge.name.trim()}
+            disabled={uploading || addMutation.isPending || !newJudge.name.trim()}
             className={ADMIN_ACTION_BUTTON_CLASS}
           >
             + 添加

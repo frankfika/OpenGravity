@@ -44,6 +44,7 @@ const mockPrisma: any = {
     update: jest.fn(),
   },
   announcement: {
+    update: jest.fn(),
     findMany: jest.fn(),
     create: jest.fn(),
   },
@@ -90,6 +91,23 @@ const mockUploads: any = {
 
 describe('HackathonsService', () => {
   let service: HackathonsService;
+
+  it('limits announcement edits to the requested hackathon and keeps Markdown', async () => {
+    service = await buildService();
+    const data = { title: '更正', content: '## 赛程\n![图](/images/test.png)', isPinned: true };
+    mockPrisma.announcement.update.mockResolvedValueOnce({ id: 'a1', ...data });
+    await service.updateAnnouncement('h1', 'a1', data, 'admin');
+    expect(mockPrisma.announcement.update).toHaveBeenCalledWith({ where: {id: 'a1', hackathonId:'h1'}, data });
+  });
+
+  it('hides unpublished announcements from non-admin readers', async () => {
+    service = await buildService();
+    mockPrisma.hackathon.findUnique.mockResolvedValue({published: false});
+    await expect(service.getAnnouncements('h1')).rejects.toThrow(NotFoundException);
+    mockPrisma.announcement.findMany.mockResolvedValueOnce([]);
+    await expect(service.getAnnouncements('h1', true)).resolves.toEqual([]);
+  });
+
 
   beforeEach(async () => {
     jest.clearAllMocks();

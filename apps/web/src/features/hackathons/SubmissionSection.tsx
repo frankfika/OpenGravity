@@ -1,3 +1,5 @@
+import { MarkdownEditor } from '../../components/MarkdownEditor';
+import { MarkdownContent } from '../../components/MarkdownContent';
 import { useRef, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, Clock3, Edit3, FileCheck2, Plus } from 'lucide-react';
@@ -187,9 +189,11 @@ export function SubmissionSection({
                       </Button>
                     )}
                   </div>
-                  <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-neutral-700">
-                    {submission.description}
-                  </p>
+                  <div className="mt-3"><MarkdownContent>{submission.description}</MarkdownContent></div>
+                  {submission.feedback && <section className="mt-4 border-t border-neutral-200 pt-3">
+                    <h4 className="text-sm font-semibold mb-2">评审反馈</h4>
+                    <MarkdownContent>{submission.feedback}</MarkdownContent>
+                  </section>}
                   <SubmissionLinks submission={submission} />
                   {!!submission.attachments?.length && (
                     <ul className="mt-4 rounded-xl border border-neutral-200 divide-y divide-neutral-200 bg-neutral-0">
@@ -305,10 +309,11 @@ function SubmissionEditor({ submission, saving, onSave, onDownload, config }: {
   return (
     <form onSubmit={submit} noValidate className="space-y-5 p-5">
       <EditorInput label="作品标题" required value={title} onChange={(value) => { setTitle(value); setFieldErrors((e) => ({ ...e, title: undefined })); }} maxLength={120} error={fieldErrors.title} />
-      <label className="block text-xs font-semibold text-neutral-800">作品介绍 *
-        <textarea required aria-invalid={!!fieldErrors.description} aria-describedby={fieldErrors.description ? 'submission-desc-error' : undefined} maxLength={5000} value={description} onChange={(event) => { setDescription(event.target.value); setFieldErrors((e) => ({ ...e, description: undefined })); }} className="mt-2 min-h-36 w-full resize-y rounded-xl border border-neutral-300 bg-neutral-0 px-3.5 py-2.5 text-sm font-normal outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 aria-[invalid=true]:border-danger-500" />
-        {fieldErrors.description && <span id="submission-desc-error" role="alert" className="mt-1 block text-xs font-normal text-danger-700">{fieldErrors.description}</span>}
-      </label>
+      <MarkdownEditor allowImport={false} label="作品介绍" required maxLength={5000} value={description} disabled={saving}
+        error={fieldErrors.description} onChange={(value) => {
+          setDescription(value);
+          setFieldErrors((e) => ({ ...e, description: undefined }));
+        }} />
       {urlFields.filter(field => field.key !== 'materialsUrl' && config?.fields[field.configKey]?.enabled !== false).map(field => (
         <EditorInput key={field.key} label={field.label} type="url" value={field.value}
           onChange={field.setValue} required={config?.fields[field.configKey]?.required}

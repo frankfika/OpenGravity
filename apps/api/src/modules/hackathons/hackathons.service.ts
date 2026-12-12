@@ -878,8 +878,9 @@ export class HackathonsService {
     return { total, active, cancelled };
   }
 
-  async getAnnouncements(hackathonId: string) {
-    await this.ensureExists(hackathonId);
+  async getAnnouncements(hackathonId: string, isAdmin = false) {
+    const event = await this.ensureExists(hackathonId);
+    if (!event.published && !isAdmin) throw new NotFoundException('赛事不存在');
     return this.prisma.announcement.findMany({
       where: { hackathonId },
       orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
@@ -909,6 +910,23 @@ export class HackathonsService {
       details: { hackathonId, title: announcement.title },
     });
 
+    return announcement;
+  }
+
+  async updateAnnouncement(hackathonId: string, id: string, dto: CreateAnnouncementDto, userId: string) {
+    const announcement = await this.prisma.announcement.update({
+      where: { id, hackathonId },
+      data: { title: dto.title, content: dto.content, isPinned: dto.isPinned },
+    }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundException('该赛事没有此公告');
+      }
+      throw error;
+    });
+    await this.auditLog.log({
+      userId, action: 'HACKATHON_ANNOUNCEMENT_UPDATE', entity: 'announcement',
+      entityId: id, details: { hackathonId, title: announcement.title },
+    });
     return announcement;
   }
 

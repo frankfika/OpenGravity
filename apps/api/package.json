@@ -1,6 +1,6 @@
 {
   "name": "@secondplanet/api",
-  "version": "1.14.2",
+  "version": "1.14.3",
   "private": true,
   "description": "SecondPlanet Enterprise API - NestJS backend",
   "author": "SecondPlanet",

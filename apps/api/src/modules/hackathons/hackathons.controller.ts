@@ -336,10 +336,11 @@ export class HackathonsController {
 
   // 公告
   @Get(':id/announcements')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: '获取黑客松公告' })
   @ApiParam({ name: 'id', description: '黑客松ID' })
-  async getAnnouncements(@Param('id') id: string) {
-    return this.hackathonsService.getAnnouncements(id);
+  async getAnnouncements(@Param('id') id: string, @Request() req: any) {
+    return this.hackathonsService.getAnnouncements(id, this.isAdmin(req));
   }
 
   @Post(':id/announcements')
@@ -358,6 +359,20 @@ export class HackathonsController {
       dto,
       this.getUserId(req)!,
     );
+  }
+
+  @Patch(':id/announcements/:announcementId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.admin)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '编辑赛事公告（管理员）' })
+  updateAnnouncement(
+    @Param('id') id: string,
+    @Param('announcementId') announcementId: string,
+    @Body() dto: CreateAnnouncementDto,
+    @Request() req: any,
+  ) {
+    return this.hackathonsService.updateAnnouncement(id, announcementId, dto, this.getUserId(req)!);
   }
 
   // 作品

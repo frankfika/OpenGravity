@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams, useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, Award, FileText, ListChecks, Plus, Save, Trash2, UserPlus, X } from 'lucide-react';
+import { AnnouncementsPanel } from './hackathons/AnnouncementsPanel';
+import { Megaphone, Archive, Award, FileText, ListChecks, Plus, Save, Trash2, UserPlus, X } from 'lucide-react';
 import type { HackathonChannel, HackathonStatus } from '@secondplanet/shared-types';
 import { hackathonsApi } from '../../lib/hackathonsApi';
 import { HackathonStatusBadge } from '../hackathons/HackathonStatusBadge';
@@ -46,6 +47,7 @@ const WORKSPACES = [
   { key: 'registration', label: '报名表', icon: ListChecks },
   { key: 'submission', label: '作品设置', icon: FileText },
   { key: 'invitations', label: '邀请设置', icon: UserPlus },
+  { key: 'announcements', label: '赛事公告', icon: Megaphone },
   { key: 'judges', label: '评委与赞助商', icon: Award },
 ] as const;
 type Workspace = (typeof WORKSPACES)[number]['key'];
@@ -218,6 +220,7 @@ export function AdminHackathonsPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<Workspace>('basic');
+  const [imageBusy, setImageBusy] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [pendingCancel, setPendingCancel] = useState<AdminHackathon | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AdminHackathon | null>(null);
@@ -375,8 +378,9 @@ export function AdminHackathonsPage() {
   }
 
   function handleSave() {
+    if (imageBusy) return;
     if (!form.title.trim() || !form.description.trim()) {
-      showToast('请填写标题和活动介绍', 'error');
+      showToast('请填写标题和赛事介绍', 'error');
       return;
     }
     const start = new Date(form.startDate);
@@ -411,7 +415,7 @@ export function AdminHackathonsPage() {
     else createMutation.mutate(payload);
   }
 
-  const saving = createMutation.isPending || updateMutation.isPending;
+  const saving = imageBusy || createMutation.isPending || updateMutation.isPending;
   const matchedLandscapeIndex = HACKATHON_POSTER_PRESETS.findIndex((preset) => preset.url === form.bannerUrl);
   const pairedPortraitPreset =
     matchedLandscapeIndex >= 0 ? HACKATHON_PORTRAIT_POSTER_PRESETS[matchedLandscapeIndex] : undefined;
@@ -455,13 +459,13 @@ export function AdminHackathonsPage() {
               idPrefix="admin-hackathon"
               items={WORKSPACES.map((item) => ({
                 ...item,
-                disabled: !editingId && (item.key === 'invitations' || item.key === 'judges'),
+                disabled: (imageBusy && item.key !== workspace) || (!editingId && ['invitations', 'judges', 'announcements'].includes(item.key)),
               }))}
               className="flex gap-1 overflow-x-auto border-b border-neutral-200/80"
               itemClassName={(_, active) => `shrink-0 px-3.5 py-2.5 text-xs font-semibold flex items-center gap-1.5 border-b-2 transition-colors disabled:opacity-40 ${active ? 'border-brand-700 text-brand-900' : 'border-transparent text-neutral-500 hover:text-neutral-900'}`}
             />
           </div>
-          <div className="p-5 md:p-6">
+          <div key={editingId || "new"} className="p-5 md:p-6">
             <TabPanel value={workspace} tabKey="basic" idPrefix="admin-hackathon">
               <form id="hackathon-basic-form" onSubmit={(event: FormEvent) => { event.preventDefault(); handleSave(); }} className="space-y-5">
                 <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -505,7 +509,7 @@ export function AdminHackathonsPage() {
                     </div>
                   );
                 })()}
-                <MarkdownEditor label="活动介绍" value={form.description} onChange={(description) => setForm((current) => ({ ...current, description }))} required disabled={saving} />
+                <MarkdownEditor publicImages onBusyChange={setImageBusy} label="赛事介绍" value={form.description} onChange={(description) => setForm((current) => ({ ...current, description }))} required disabled={saving} />
 
                 <div className="flex flex-wrap items-center gap-4 rounded-xl border border-neutral-200 p-4">
                   <label className="flex items-center gap-2 text-sm font-medium">
@@ -598,9 +602,11 @@ export function AdminHackathonsPage() {
                   </div>
                 </div>
 
-                <AdminField label="比赛规则" value={form.rules} onChange={(rules) => setForm({ ...form, rules })} multiline />
-                <AdminField label="奖项说明" value={form.prizes} onChange={(prizes) => setForm({ ...form, prizes })} multiline placeholder={"描述获奖权益与激励内容，例如：\n最佳工程奖：云端算力额度、官方专访与首页推荐\n优秀入围项目：官方电子证书与社区纪念周边"} />
-
+                <MarkdownEditor publicImages onBusyChange={setImageBusy} disabled={saving}
+                  label="比赛规则" value={form.rules} onChange={(rules) => setForm((current) => ({ ...current, rules }))} />
+                <MarkdownEditor publicImages onBusyChange={setImageBusy} disabled={saving}
+                  label="奖项说明" value={form.prizes} onChange={(prizes) => setForm((current) => ({ ...current, prizes }))}
+                  placeholder="可以用表格列出奖项、名额与奖励，或直接粘贴奖项海报" />
               </form>
             </TabPanel>
             <TabPanel value={workspace} tabKey="registration" idPrefix="admin-hackathon">
@@ -619,6 +625,7 @@ export function AdminHackathonsPage() {
                 config={form.submissionConfig}
                 deadline={form.submissionDeadline}
                 requirements={form.submissionRequirements}
+                onBusyChange={setImageBusy}
                 saving={saving}
                 onConfigChange={(submissionConfig) => setForm((current) => ({ ...current, submissionConfig }))}
                 onDeadlineChange={(submissionDeadline) => setForm((current) => ({ ...current, submissionDeadline }))}
@@ -626,12 +633,18 @@ export function AdminHackathonsPage() {
                 onSave={handleSave}
               />
             </TabPanel>
-            {/* 评委/赞助商面板此前全仓只有它自己的测试引用 —— 后台没有入口，
-                导致外部评委无法任命（assertCanJudge 要求非 admin 命中 Judge 记录），评审只能 admin 扛。 */}
+            <TabPanel value={workspace} tabKey="announcements" idPrefix="admin-hackathon" keepMounted>
+              {editingId && <AnnouncementsPanel
+                key={editingId}
+                active={workspace === 'announcements'}
+                hackathonId={editingId}
+                onBusyChange={setImageBusy}
+              />}
+            </TabPanel>
             <TabPanel value={workspace} tabKey="judges" idPrefix="admin-hackathon">
               {editingId ? (
                 <div className="space-y-6">
-                  <JudgesPanel hackathonId={editingId} />
+                  <JudgesPanel hackathonId={editingId} onBusyChange={setImageBusy} />
                   <SponsorsPanel hackathonId={editingId} />
                 </div>
               ) : (
@@ -644,6 +657,7 @@ export function AdminHackathonsPage() {
                 <p className="text-sm text-neutral-600">外部报名无法同步报名结果。使用站内报名后可设置推荐码、邀请统计和积分奖励。</p>
               ) : editingId ? (
                 <InvitationsPanel
+                  onBusyChange={setImageBusy}
                   hackathonId={editingId}
                   hackathonTitle={form.title}
                   allowInvitations={form.allowInvitations}

@@ -49,6 +49,16 @@ describe('JudgesPanel — 评委名单', () => {
     expect(screen.getByText(/账号 judge-1/)).toBeInTheDocument();
   });
 
+  it('已保存的评委简介以图文形式折叠展示', async () => {
+    vi.mocked(hackathonsApi.listJudges).mockResolvedValue([
+      { ...judge, bio: '**导师** ![海报](/images/open-gravity.webp)' },
+    ]);
+    renderPanel();
+    fireEvent.click(await screen.findByText('查看简介'));
+    expect(screen.getByText('导师').tagName).toBe('STRONG');
+    expect(screen.getByRole('img', { name: '海报' })).toHaveAttribute('src', '/images/open-gravity.webp');
+  });
+
   it('新增评委时带上 userId(评审权限靠它关联)', async () => {
     vi.mocked(hackathonsApi.listJudges).mockResolvedValue([]);
     vi.mocked(hackathonsApi.createJudge).mockResolvedValue({ ...judge, id: 'j2', name: '评委 B' });

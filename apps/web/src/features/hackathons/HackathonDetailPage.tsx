@@ -1,7 +1,7 @@
 import { BrandContext } from '../../lib/brand';
 import { useRegistrationClock } from './useRegistrationClock';
 import { formatRegistrationDeadline, isHackathonRegistrationOpen } from './registrationAvailability';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowUpRight, CalendarDays, MapPin, Users, Share2, UserPlus, X } from 'lucide-react';
@@ -27,24 +27,6 @@ import { formatHackathonLocation } from './HackathonPosterTicket';
 import { SubmissionSection } from './SubmissionSection';
 import { HackathonChannelBadge } from './HackathonChannelBadge';
 import { isActiveRegistration, participantApi } from './participantApi';
-
-function parsePrizeDescriptions(raw?: string | null): { title?: string; body: string }[] {
-  const lines = (raw ?? '')
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^[-•*\d.、\s]+(?=\S)/, '').trim())
-    .filter(Boolean);
-  return lines.map((line) => {
-    const m = line.match(/^(.+?)[：:]\s*(.+)$/);
-    return m ? { title: m[1].trim(), body: m[2].trim() } : { body: line };
-  });
-}
-
-function splitLines(raw?: string | null): string[] {
-  return (raw ?? '')
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^\s*(?:[-•*]|\d+[.、)])\s*/, '').trim())
-    .filter(Boolean);
-}
 
 export function HackathonDetailPage() {
   const brand = useContext(BrandContext);
@@ -137,7 +119,6 @@ export function HackathonDetailPage() {
   }, [posterZoomOpen]);
 
   const { t } = useI18n();
-  const prizeItems = useMemo(() => parsePrizeDescriptions(hackathon?.prizes), [hackathon?.prizes]);
 
   if (isError) {
     // 404 = 活动不存在或已下架（后端对已下架活动一律 404），不能显示成「请检查网络」。
@@ -194,8 +175,11 @@ export function HackathonDetailPage() {
   const deadline = new Date(hackathon.registerDeadline || hackathon.endDate);
   const registrationOpenNow = isHackathonRegistrationOpen(hackathon);
   const registrations = hackathon._count?.registrations ?? 0;
-  const submissionItems = splitLines(hackathon.submissionRequirements);
-  const rulesItems = splitLines(hackathon.rules);
+  const ruleSections = [
+    { title: '比赛规则', body: hackathon.rules },
+    { title: '作品提交要求', body: hackathon.submissionRequirements },
+    { title: '奖项说明', body: hackathon.prizes },
+  ].filter(({ body }) => body?.trim());
 
   const customPortrait = isRealCoverImage(hackathon.portraitBannerUrl)
     ? posterImage(hackathon.portraitBannerUrl.trim())
@@ -213,7 +197,7 @@ export function HackathonDetailPage() {
     year: 'numeric',
   }).formatRange(startDate, endDate);
   const hasNews = !!announcements?.length;
-  const hasRules = rulesItems.length > 0 || submissionItems.length > 0 || prizeItems.length > 0;
+  const hasRules = ruleSections.length > 0;
   const sections = [
     ...(registered ? [{ id: 'participation', label: '我的参赛' }] : []),
     { id: 'overview', label: '赛事介绍' },
@@ -466,49 +450,12 @@ export function HackathonDetailPage() {
               )}
               {active === 'rules' && (
                 <div className="space-y-6">
-                  {(rulesItems.length > 0 || submissionItems.length > 0) && (
-                    <section>
-                      <h2 className="text-base font-semibold text-neutral-900 mb-2">规则与交付</h2>
-                      {rulesItems.length > 0 && (
-                        <ol className="space-y-1.5 text-sm text-neutral-600 leading-relaxed list-decimal pl-5 marker:text-neutral-500">
-                          {rulesItems.map((rule, i) => (
-                            <li key={`${rule}-${i}`}>{rule}</li>
-                          ))}
-                        </ol>
-                      )}
-                      {submissionItems.length > 0 && (
-                        <ul className="mt-2.5 space-y-1.5 text-sm text-neutral-600 leading-relaxed list-disc pl-5 marker:text-neutral-300">
-                          {submissionItems.map((item, i) => (
-                            <li key={`${item}-${i}`}>{item}</li>
-                          ))}
-                        </ul>
-                      )}
+                  {ruleSections.map(({ title, body }) => (
+                    <section key={title}>
+                      <h2 className="text-base font-semibold text-neutral-900 mb-2">{title}</h2>
+                      <MarkdownContent>{body || ''}</MarkdownContent>
                     </section>
-                  )}
-
-                  {prizeItems.length > 0 && (
-                    <section>
-                      <h2 className="text-base font-semibold text-neutral-900 mb-3">奖项说明</h2>
-                      <div className="space-y-3">
-                        {prizeItems.map((item, i) => (
-                          <div key={`${item.body}-${i}`} className="border-l-2 border-neutral-200 pl-3">
-                            {item.title && (
-                              <div className="text-sm font-medium text-neutral-900">{item.title}</div>
-                            )}
-                            <p
-                              className={
-                                item.title
-                                  ? 'mt-0.5 text-sm text-neutral-600 leading-relaxed'
-                                  : 'text-sm text-neutral-600 leading-relaxed'
-                              }
-                            >
-                              {item.body}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  )}
+                  ))}
                 </div>
               )}
             </div>

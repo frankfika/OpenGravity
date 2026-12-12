@@ -1,6 +1,6 @@
 {
   "name": "secondplanet-enterprise",
-  "version": "1.14.2",
+  "version": "1.14.3",
   "private": true,
   "packageManager": "pnpm@11.18.0",
   "description": "SecondPlanet Enterprise - AI-native learning and knowledge exploration platform",
