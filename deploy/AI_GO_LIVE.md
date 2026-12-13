@@ -1,6 +1,6 @@
 # AI 自建课程生产 Go-Live Runbook
 
-> **范围**：把 SecondPlanet Enterprise v1.7.0+ 的「AI 自建课程」从默认关闭推到生产开放。
+> **范围**：把 OpenGravity Enterprise v1.7.0+ 的「AI 自建课程」从默认关闭推到生产开放。
 > **前提**：已在 [README.md](../README.md) 单机拓扑上完成首次部署（`bootstrap-host-ubuntu.sh` + `enable-host-tls.sh`），并跑过 `/healthz` / `/api/v1/health/ready` 两道冒烟。
 
 ---

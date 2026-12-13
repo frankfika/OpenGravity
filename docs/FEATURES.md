@@ -1,4 +1,4 @@
-# SecondPlanet Enterprise — Product Feature Catalog
+# OpenGravity — Product Feature Catalog
 
 > **Version**: v1.12.0 · 2026-11-29
 > **Positioning**: AI-native learning & knowledge exploration platform — platform courses / AI self-created courses / degrees / hackathons / practice projects / certificates / AI tutor, end-to-end shippable.

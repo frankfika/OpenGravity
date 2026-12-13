@@ -1,4 +1,4 @@
-# SecondPlanet 用户手册
+# OpenGravity 用户手册
 
 > 给学习者的完整使用指南。涵盖账号、课程、学位、黑客松、证书、订单、积分体系、AI 助教、移动端与故障排查。
 >
@@ -39,7 +39,7 @@
 
 ## 1. 产品概览
 
-SecondPlanet 是一个面向 **AI / 大模型工程师** 的在线教育与实践社区,核心由四个产品支柱构成:
+OpenGravity 是一个面向 **AI / 大模型工程师** 的在线教育与实践社区,核心由四个产品支柱构成:
 
 | 支柱 | 是什么 | 主要受众 |
 |------|--------|----------|
@@ -62,7 +62,7 @@ SecondPlanet 是一个面向 **AI / 大模型工程师** 的在线教育与实�
 
 ### 步骤 1 — 注册
 
-1. 打开首页 https://secondplanet.local(开发环境: `http://localhost:5500`)
+1. 打开首页 `http://localhost:5500`（本地开发环境）
 2. 右上角点 **「登录 / 注册」**
 3. 选 **「立即注册」** 标签
 4. 填邮箱 + 密码（12–128 位，必须包含大写字母、小写字母、数字和特殊符号）+ 昵称
@@ -97,7 +97,7 @@ SecondPlanet 是一个面向 **AI / 大模型工程师** 的在线教育与实�
 
 ### 3.1 登录方式
 
-SecondPlanet 支持 **邮箱 + 密码** 和 **第三方登录** 两种方式。
+OpenGravity 支持 **邮箱 + 密码** 和 **第三方登录** 两种方式。
 
 #### 邮箱 + 密码(当前主推)
 
@@ -410,7 +410,7 @@ Nano Degree 是一组「按学习顺序串联」的课程包,完成全部课程�
 
 任何人(包括未登录用户)可以访问:
 ```
-https://secondplanet.local/verify/<serial>
+https://opengravity.example.com/verify/<serial>
 ```
 
 页面会显示:
@@ -522,7 +522,7 @@ https://secondplanet.local/verify/<serial>
 
 提交后:
 1. 后端写入 `enterprise_inquiries` 表
-2. 邮件通知 SecondPlanet BD 团队
+2. 邮件通知 OpenGravity BD 团队
 3. 1-2 工作日内回邮,安排需求沟通
 4. 出定制方案 + 报价
 
@@ -664,7 +664,7 @@ https://secondplanet.local/verify/<serial>
 
 ### Q2. 证书是否被企业认可?
 
-**A**:SecondPlanet 是国内头部开源大模型公司,旗下 Academy 证书在 **SecondPlanet 生态企业**(模型厂商、Agent 平台、MLOps 公司)认可度较高。第三方企业认可度因公司而异,建议面试时主动出示 `/verify/<serial>` 验证页 + GitHub 项目作品集。
+**A** 证书认可度由各企业自行决定。面试时可以同时出示 `/verify/<serial>` 验证页和项目作品集。
 
 ### Q3. 学完课能退款吗?
 
@@ -764,7 +764,7 @@ https://secondplanet.local/verify/<serial>
 - **学习 / 课程内容问题**:learner\@secondplanet.local
 - **订单 / 支付问题**:support\@secondplanet.local
 - **企业合作**:enterprise\@secondplanet.local
-- **GitHub Issue**:https://github.com/SecondPlanet/AICourse/issues(开发向)
+- **GitHub Issue**:https://github.com/frankfika/OpenGravity/issues(开发向)
 
 ### 22.2 提交 bug 模板
 
@@ -784,7 +784,7 @@ https://secondplanet.local/verify/<serial>
 
 - **不收集**:密码明文、支付卡号
 - **收集**:邮箱(登录)、学习行为(进度/笔记,本地优先,可关闭云同步)、使用统计(脱敏)
-- **隐私政策**:https://secondplanet.local/privacy
+- 在站点页脚打开「隐私政策」或访问 `/privacy`。
 - **数据导出 / 删除**:邮件 privacy\@secondplanet.local
 
 ---

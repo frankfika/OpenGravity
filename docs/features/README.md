@@ -1,6 +1,6 @@
 # 功能域产品文档索引
 
-> SecondPlanet 每个功能域一份规格文档。写给产品、研发、QA、销售和客户看。
+> OpenGravity 每个功能域一份规格文档。写给产品、研发、QA、销售和客户看。
 > 模板见 [`docs/features/README.md`](./README.md)，旅程见 [`docs/user-journeys/`](../user-journeys/README.md)。
 
 ## 怎么用这份文档

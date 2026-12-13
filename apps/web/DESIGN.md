@@ -1,12 +1,12 @@
 ---
 version: 2
-name: SecondPlanet-design-system
-description: SecondPlanet 是面向 AI 时代的系统化学习平台。视觉方向为「工程编辑体」——暗色为设计基准、亮色同源,层级靠表面阶梯而不是阴影堆叠,强调色只有 teal 一族且只给主行动 / 焦点 / 进度,中文用思源黑体、拉丁用 Satoshi、数字用 JetBrains Mono。气质:技术严肃、工程师味、开源社区感;明确拒绝国内 MOOC 的红 banner + 卡通头像 + 渐变圆角卡片套路。
+name: OpenGravity-design-system
+description: OpenGravity 是面向 AI 时代的系统化学习平台。视觉方向为「工程编辑体」——暗色为设计基准、亮色同源,层级靠表面阶梯而不是阴影堆叠,强调色只有 teal 一族且只给主行动 / 焦点 / 进度,中文用思源黑体、拉丁用 Satoshi、数字用 JetBrains Mono。气质:技术严肃、工程师味、开源社区感;明确拒绝国内 MOOC 的红 banner + 卡通头像 + 渐变圆角卡片套路。
 ---
 
-# SecondPlanet 视觉规范
+# OpenGravity 视觉规范
 
-> 本文件是 SecondPlanet web 前端的**唯一视觉事实源**。
+> 本文件是 OpenGravity web 前端的**唯一视觉事实源**。
 > `apps/web/src/styles/tokens.css` 是它的可执行形式(色值),`apps/web/tailwind.config.js` 是它的可执行形式(字体/字号/圆角/阴影)。
 > 改视觉 = 改这两个地方,不要在 tsx 里写死颜色。
 
@@ -50,7 +50,7 @@ description: SecondPlanet 是面向 AI 时代的系统化学习平台。视觉�
 
 ### 2.1 中性阶 —— Radix Sand 12 阶(暖灰)
 
-为什么是 Sand 不是 Gray:SecondPlanet 的底色本来就是暖米色,Sand 是它对应的正规灰阶;换成冷灰会让全站气质偏「硅谷 SaaS 模板」。
+为什么是 Sand 不是 Gray:OpenGravity 的底色本来就是暖米色,Sand 是它对应的正规灰阶;换成冷灰会让全站气质偏「硅谷 SaaS 模板」。
 
 **用途契约(每个台阶只能干它这一件事):**
 

@@ -1,4 +1,4 @@
-# SecondPlanet 交接文档（2026-11-29）
+# OpenGravity 交接文档（2026-11-29）
 
 > 写给接手 AI/开发者。本文档交接**两个尚未开工的功能需求**和完整的项目上下文。
 > 开工前请通读本文档 + [docs/QA_TEST_GUIDE.md](./QA_TEST_GUIDE.md) + [README.zh-CN.md](../README.zh-CN.md)。
@@ -31,7 +31,7 @@
 
 ## 二、项目速览
 
-- **仓库**：`github.com:frankfika/secondplanet`，main 分支即生产源码。**GitHub Actions 因账号账单问题全部不可用**（CI/deploy workflow 跑不了），验证和部署全部本地/手动完成，勿等待 CI。
+- **仓库**：`github.com:frankfika/OpenGravity`，main 分支即生产源码。**GitHub Actions 因账号账单问题全部不可用**（CI/deploy workflow 跑不了），验证和部署全部本地/手动完成，勿等待 CI。
 - **技术栈**：pnpm monorepo。
   - `apps/web`：React 18 + Vite + TS + Tailwind + TanStack Query + react-router v6（前端唯一技术栈，勿引新框架）
   - `apps/api`：NestJS 10 + Prisma + MySQL 8（`prisma/` 在仓库根目录）
@@ -86,7 +86,7 @@ curl -sk https://49.234.25.35/api/v1/health/ready -H "Host: www.secondplanet.cc"
 
 - 线上版本：`5a39c7e`（v1.13 批次）：组队功能已下线、渠道标签（open/partner）、黑客松用户标记 `users.is_hackathon_participant` + 后台徽章/筛选、列表页默认「全部」tab、报名截止放宽至 ≤ 活动结束时间、详情页海报缩小 + 分享按钮、后台每行直达管理链接 + `/admin/hackathons/:id` 独立地址 + 「公开页 ↗」。
 - QA 验收场（`f25d370d-...`）已设为可报名（截止 12/18）；「测试黑客松」报名截止已延到 11/30，可正常报名。
-- 测试账号：`test-admin@secondplanet.cc/admin123`、`test-student@secondplanet.cc/123456`（生产库实测可用）。
+- 测试账号请从团队密码库获取，禁止在仓库中记录口令。
 - 数据：7 个黑客松、4 个用户（含你的真实管理员账号，勿动）。
 
 ## 五、建议的提交/部署节奏

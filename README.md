@@ -1,16 +1,17 @@
-# SecondPlanet
+# OpenGravity
 
-**第二星球** · **English** | [简体中文](./README.zh-CN.md)
+**English** | [简体中文](./README.zh-CN.md)
 
-SecondPlanet is an AI-native learning and knowledge-exploration platform: personal AI-generated curricula, courses, nano-degrees, hackathons, practice projects, certificates, and an AI tutor. The production application is a React/Vite frontend, a NestJS API, and an independent BullMQ AI Worker. The Go API in `apps/api-go` is a **frozen** reference implementation: its migration stopped at Phase 3, it has never received production traffic, and it must not receive any.
+OpenGravity is an AI-native learning and knowledge-exploration platform: personal AI-generated curricula, courses, nano-degrees, hackathons, practice projects, certificates, and an AI tutor. The production application is a React/Vite frontend, a NestJS API, and an independent BullMQ AI Worker. The Go API in `apps/api-go` is a **frozen** reference implementation: its migration stopped at Phase 3, it has never received production traffic, and it must not receive any.
 
-> **Single-product repository:** this repository holds the full SecondPlanet platform — organization governance, advanced identity, AI cost controls, high-availability operations, white-label delivery, and commercial support. There is no separate Community Edition any more; the former public AGPL-3.0 repository was archived and its history merged here. See [Product Strategy](./docs/PRODUCT_STRATEGY.md).
+> **Single-product repository:** this repository holds the full OpenGravity platform — organization governance, advanced identity, AI cost controls, high-availability operations, white-label delivery, and commercial support. There is no separate Community Edition any more; the former public AGPL-3.0 repository was archived and its history merged here. See [Product Strategy](./docs/PRODUCT_STRATEGY.md).
 
 ## Repository
 
 | Item | Value |
 | --- | --- |
-| Git | `git@github.com:frankfika/secondplanet.git` (private) |
+| Git | `git@github.com:frankfika/OpenGravity.git` (public, proprietary license) |
+| Scion | [13916784060/OpenGravity](https://scion.opencsg.com/13916784060/OpenGravity) |
 | Branching | `main` is the only long-lived branch; releases are immutable tags `vX.Y.Z` |
 | License | Proprietary — all rights reserved, see [LICENSE](./LICENSE) |
 | Strategy | [Product Strategy](./docs/PRODUCT_STRATEGY.md) · [Contributing](./CONTRIBUTING.md) · [Security](./SECURITY.md) · [Trademarks](./TRADEMARKS.md) |
@@ -142,8 +143,8 @@ Health endpoints:
 ### Automated demo setup
 
 ```bash
-git clone git@github.com:frankfika/secondplanet.git secondplanet
-cd secondplanet
+git clone git@github.com:frankfika/OpenGravity.git OpenGravity
+cd OpenGravity
 pnpm install
 pnpm setup:demo
 ```
@@ -221,7 +222,7 @@ AUTH_PROVIDERS=email_password
 AUTH_PROVIDERS=email_password,oauth.google
 AUTH_OAUTH_GOOGLE_CLIENT_ID=example.apps.googleusercontent.com
 AUTH_OAUTH_GOOGLE_CLIENT_SECRET=replace-me
-AUTH_OAUTH_GOOGLE_REDIRECT_URI=https://secondplanet.example.com/auth/oauth/callback
+AUTH_OAUTH_GOOGLE_REDIRECT_URI=https://opengravity.example.com/auth/oauth/callback
 ```
 
 Only advertise a provider after its complete start, callback, account-linking, and error paths have been verified.
@@ -287,7 +288,7 @@ ssh -i ~/Documents/secretkey/serverdeploy.pem ubuntu@49.234.25.35 "
   R=/opt/secondplanet-enterprise/releases/$SHA
   mkdir -p \"\$R\" && cd \"\$R\"
   git init -q
-  git remote add origin git@github.com:frankfika/secondplanet.git 2>/dev/null
+  git remote add origin git@github.com:frankfika/OpenGravity.git 2>/dev/null
   git fetch --depth 1 origin main
   git checkout -q FETCH_HEAD
   git rev-parse HEAD"

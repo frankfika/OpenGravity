@@ -1,4 +1,4 @@
-# SecondPlanet Changelog
+# OpenGravity Changelog
 
 > 详细 release notes。每次 release 都跑 `pnpm test` + `pnpm build` + tsc 双 0 错 才打 tag。
 >

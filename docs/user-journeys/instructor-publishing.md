@@ -46,7 +46,7 @@
 
 **操作步骤**：1) 打开 `/instructors`（`apps/web/src/router.tsx:110`）；2) 搜索或按专长筛选（`apps/web/src/features/instructors/InstructorListPage.tsx:74-82`）；3) 进 `/instructors/:slug`（`apps/web/src/router.tsx:111`）。
 
-**用户看到什么**：页面标题「讲师 · SecondPlanet」，副标「来自一线的 AI / 云 / 安全 / 产品 讲师」，底部显示「共 N 位讲师」（`InstructorListPage.tsx:110-111`、`204`）；每张卡显示专长标签与「N 门课程」（`InstructorListPage.tsx:321`）。详情页还会展示该讲师的课程数聚合统计（`apps/web/src/features/instructors/InstructorDetailPage.tsx:20`）。
+**用户看到什么**：页面标题「讲师 · OpenGravity」，副标「来自一线的 AI / 云 / 安全 / 产品 讲师」，底部显示「共 N 位讲师」（`InstructorListPage.tsx:110-111`、`204`）；每张卡显示专长标签与「N 门课程」（`InstructorListPage.tsx:321`）。详情页还会展示该讲师的课程数聚合统计（`apps/web/src/features/instructors/InstructorDetailPage.tsx:20`）。
 
 **背后发生**：`GET /api/v1/instructors` 与 `GET /api/v1/instructors/:slug`，前台强制只返回 `publishedAt` 非空的记录，且通过 `stripPrivateFields` 剔除 `contactEmail` 与 `notes`（`apps/api/src/modules/instructors/instructors.controller.ts:39-50`、`apps/api/src/modules/instructors/instructors.service.ts:105-112,118-125`）。
 

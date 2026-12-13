@@ -1,6 +1,6 @@
-# SecondPlanet Enterprise 部署指南
+# OpenGravity Enterprise 部署指南
 
-SecondPlanet Enterprise 由 React/Vite 前端和 NestJS API 组成；生产环境还需要 MySQL、Redis
+OpenGravity Enterprise 由 React/Vite 前端和 NestJS API 组成；生产环境还需要 MySQL、Redis
 和兼容 S3 的对象存储。前端不能脱离 API 单独作为完整产品部署。
 
 ## 环境要求
@@ -16,8 +16,8 @@ SecondPlanet Enterprise 由 React/Vite 前端和 NestJS API 组成；生产环�
 ## 首次部署
 
 ```bash
-git clone https://github.com/frankfika/secondplanet.git
-cd enterprise
+git clone https://github.com/frankfika/OpenGravity.git
+cd OpenGravity
 corepack enable
 pnpm install --frozen-lockfile
 cp .env.example .env

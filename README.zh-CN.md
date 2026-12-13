@@ -1,15 +1,16 @@
-# 第二星球 SecondPlanet
+# OpenGravity
 
 [English](./README.md) | **简体中文**
 
-> 第二星球是一套 AI 原生学习与知识探索平台 —— 平台课程 / AI 自建课程 / 学位 / 黑客松 / 实践项目 / 证书 / AI 助教，端到端可上线。
+> OpenGravity 是一套 AI 原生学习与知识探索平台 —— 平台课程 / AI 自建课程 / 学位 / 黑客松 / 实践项目 / 证书 / AI 助教，端到端可上线。
 > pnpm monorepo，React 19 SPA + NestJS 主 API + 独立 BullMQ AI Worker + MySQL/Redis/MinIO；`apps/api-go` 已**冻结**为参考实现 —— 迁移停在 Phase 3，从未接过生产流量。
 
-> **单仓单产品**：本仓库包含第二星球平台的全部能力 —— 组织治理、高级身份、AI 成本控制、高可用运维、企业白标和商业支持。不再单独发布 Community Edition；原公开的 AGPL-3.0 仓库已归档，历史已合并入本仓库。详细规则见 [产品策略](./docs/PRODUCT_STRATEGY.md)。
+> **单仓单产品**：本仓库包含 OpenGravity 平台的全部能力 —— 组织治理、高级身份、AI 成本控制、高可用运维、企业白标和商业支持。不再单独发布 Community Edition；原公开的 AGPL-3.0 仓库已归档，历史已合并入本仓库。详细规则见 [产品策略](./docs/PRODUCT_STRATEGY.md)。
 
 | 仓库信息 | 值 |
 | --- | --- |
-| Git | `git@github.com:frankfika/secondplanet.git`（私有） |
+| Git | `git@github.com:frankfika/OpenGravity.git`（公开可读，专有授权） |
+| Scion | [13916784060/OpenGravity](https://scion.opencsg.com/13916784060/OpenGravity) |
 | 分支 | `main` 是唯一长期分支；发布走不可变 tag `vX.Y.Z` |
 | 许可证 | 专有授权，保留所有权利，见 [LICENSE](./LICENSE) |
 | 治理 | [产品策略](./docs/PRODUCT_STRATEGY.md) · [贡献指南](./CONTRIBUTING.md) · [安全策略](./SECURITY.md) · [商标声明](./TRADEMARKS.md) |
@@ -161,7 +162,7 @@ flowchart LR
 ## 2. 代码地图
 
 ```text
-secondplanet/                              pnpm monorepo（仓库根目录）
+OpenGravity/                              pnpm monorepo（仓库根目录）
 ├── apps/
 │   ├── api/                                NestJS 11 REST API (port 8080)
 │   │   ├── src/main.ts                     入口 + helmet CSP + 全局 ValidationPipe
@@ -353,8 +354,8 @@ erDiagram
 ### 一气呵成(推荐)
 
 ```bash
-git clone git@github.com:frankfika/secondplanet.git secondplanet
-cd secondplanet
+git clone git@github.com:frankfika/OpenGravity.git OpenGravity
+cd OpenGravity
 bash scripts/setup-demo.sh     # 自动: .env + docker up + pnpm install + migrate + 灌完整 demo
 pnpm dev                        # api :8080 + web :5500
 ```
@@ -369,8 +370,8 @@ pnpm dev                        # api :8080 + web :5500
 ### 手动版(想自己看每一步的)
 
 ```bash
-git clone git@github.com:frankfika/secondplanet.git secondplanet
-cd secondplanet
+git clone git@github.com:frankfika/OpenGravity.git OpenGravity
+cd OpenGravity
 pnpm install
 cp .env.example .env            # 已含 dev 默认值, 改 JWT_SECRET 即可
 docker compose up -d            # 启动 mysql :3307 + redis :6380 + minio :9010
@@ -575,7 +576,7 @@ AUTH_PROVIDERS=email_password
 AUTH_PROVIDERS=email_password,oauth.google
 AUTH_OAUTH_GOOGLE_CLIENT_ID=xxx.apps.googleusercontent.com
 AUTH_OAUTH_GOOGLE_CLIENT_SECRET=xxx
-AUTH_OAUTH_GOOGLE_REDIRECT_URI=https://secondplanet.example.com/auth/oauth/callback
+AUTH_OAUTH_GOOGLE_REDIRECT_URI=https://opengravity.example.com/auth/oauth/callback
 
 # 全部（当前实际可用的三种；sso.saml 尚未完整交付，不会出现在登录按钮中）
 AUTH_PROVIDERS=email_password,oauth.google,oauth.github
@@ -613,7 +614,7 @@ flowchart TB
 
 **发布流程**:
 1. `pnpm check` 必过
-2. `pnpm deploy:generate-env --domain secondplanet.example.com --admin-email x --student-email y --image-sha $(git rev-parse HEAD)` 生成 `.env.production`
+2. `pnpm deploy:generate-env --domain opengravity.example.com --admin-email x --student-email y --image-sha $(git rev-parse HEAD)` 生成 `.env.production`
 3. `pnpm deploy:validate` 校验
 4. `scp` 上传 + `docker compose -f docker-compose.production.yml up -d`
 5. 一次性 `migration` 服务完成 `prisma migrate deploy` + `seed-cms` + `bootstrap-production`(空库首次)，成功后 API 与独立 `ai-worker` 才启动；API/Worker 自身不执行 migration
@@ -665,7 +666,7 @@ ssh -i ~/Documents/secretkey/serverdeploy.pem ubuntu@49.234.25.35 "
   R=/opt/secondplanet-enterprise/releases/$SHA
   mkdir -p \"\$R\" && cd \"\$R\"
   git init -q
-  git remote add origin git@github.com:frankfika/secondplanet.git 2>/dev/null
+  git remote add origin git@github.com:frankfika/OpenGravity.git 2>/dev/null
   git fetch --depth 1 origin main
   git checkout -q FETCH_HEAD
   git rev-parse HEAD"

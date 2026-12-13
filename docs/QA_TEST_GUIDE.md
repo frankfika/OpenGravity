@@ -1,4 +1,4 @@
-# SecondPlanet 线上测试手册（QA Test Guide）
+# OpenGravity 线上测试手册（QA Test Guide）
 
 > 线上站点 **https://www.secondplanet.cc 本身就是测试环境**，数据可直接折腾。
 > 本文档 2026-11-29 随 v1.12.1 上线更新，所有账号与接口均经过生产实测。

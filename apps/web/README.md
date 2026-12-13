@@ -1,4 +1,4 @@
-# SecondPlanet Web
+# OpenGravity Web
 
 React 19 + TypeScript + Vite 前端，属于根目录 pnpm workspace。业务 API 由
 `apps/api` 的 NestJS 服务提供；数据由 Prisma 访问 MySQL，前端不直接连接数据库。
