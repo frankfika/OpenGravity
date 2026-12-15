@@ -98,21 +98,21 @@ export class LearningHomeService {
     const platform: HomeItem[] = enrollments.flatMap((enrollment) => {
       if (!enrollment.course) return [];
       const lessonIds = enrollment.course.chapters.flatMap((chapter) => chapter.lessons.map((lesson) => lesson.id));
-      const completed = enrollment.course.progressRecords.filter((record) => record.status === 'completed').length;
-      const latest = enrollment.course.progressRecords[0];
-      const nextLessonId = latest?.lessonId ?? lessonIds[0];
+      const visible = new Set(lessonIds);
+      const records = enrollment.course.progressRecords.filter(record => visible.has(record.lessonId));
+      const completed = new Set(records.filter(record => record.status === 'completed').map(record => record.lessonId));
+      const latest = records[0];
+      const nextLessonId = records.find(record => !completed.has(record.lessonId))?.lessonId
+        ?? lessonIds.find(id => !completed.has(id))
+        ?? latest?.lessonId;
       return [{
         id: enrollment.course.id,
         kind: 'platform' as const,
         title: enrollment.course.title,
-        // 课时被隐藏/删除后, 已完成记录仍可能留在 progressRecords 里,
-        // 除法分母变小会让进度超过 100% —— 这里夹到 100。
-        progress: lessonIds.length
-          ? Math.min(100, Math.round((completed / lessonIds.length) * 100))
-          : 0,
+        progress: lessonIds.length ? Math.round(completed.size / lessonIds.length * 100) : 0,
         lastAccessedAt: (latest?.updatedAt ?? enrollment.enrolledAt).toISOString(),
         continueHref: nextLessonId
-          ? `/dashboard/learning/${enrollment.course.id}/${nextLessonId}`
+          ? `/dashboard/learning/${enrollment.course.id}/lessons/${nextLessonId}`
           : `/courses/${enrollment.course.id}`,
       }];
     });

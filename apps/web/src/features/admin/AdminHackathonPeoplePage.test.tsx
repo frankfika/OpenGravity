@@ -25,7 +25,7 @@ vi.mock('../../lib/hackathonsApi', () => ({
     revokeInvitation: vi.fn(),
     updateRegistration: vi.fn(),
     getInvitationStatistics: vi.fn(),
-    getAllSubmissions: vi.fn(),
+    listSubmissions: vi.fn(),
   },
 }));
 
@@ -75,13 +75,13 @@ function captureDownloadAnchor() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(hackathonsApi.getById).mockResolvedValue(HACKATHON as never);
-  vi.mocked(hackathonsApi.getRegistrations).mockResolvedValue({ items: [] } as never);
+  vi.mocked(hackathonsApi.getRegistrations).mockResolvedValue({ items: [], total: 2 } as never);
   vi.mocked(hackathonsApi.getRegistrationSummary).mockResolvedValue({
     total: 0, active: 0, cancelled: 0,
   } as never);
   vi.mocked(hackathonsApi.listInvitations).mockResolvedValue([] as never);
   vi.mocked(hackathonsApi.getInvitationStatistics).mockResolvedValue([]);
-  vi.mocked(hackathonsApi.getAllSubmissions).mockResolvedValue([]);
+  vi.mocked(hackathonsApi.listSubmissions).mockResolvedValue({ items: [], total: 0 });
   // jsdom 没有实现 URL.createObjectURL / revokeObjectURL, 这里补上
   const OriginalURL = globalThis.URL;
   class StubURL extends OriginalURL {
@@ -119,7 +119,9 @@ describe('AdminHackathonPeoplePage — 人员管理页', () => {
     const { anchors, clickSpy } = captureDownloadAnchor();
 
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: /导出 CSV/ }));
+    const download = await screen.findByRole('button', { name: /导出 CSV/ });
+    await waitFor(() => expect(download).toBeEnabled());
+    fireEvent.click(download);
 
     await waitFor(() => expect(hackathonsApi.exportRegistrationsCsv).toHaveBeenCalledWith('h1', {}));
     expect(clickSpy).toHaveBeenCalled();
@@ -136,7 +138,9 @@ describe('AdminHackathonPeoplePage — 人员管理页', () => {
   it('导出失败 → 按原因给中文提示（不再一律「导出失败，请重试」）', async () => {
     vi.mocked(hackathonsApi.exportRegistrationsCsv).mockRejectedValue(new Error('network error'));
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: /导出 CSV/ }));
+    const download = await screen.findByRole('button', { name: /导出 CSV/ });
+    await waitFor(() => expect(download).toBeEnabled());
+    fireEvent.click(download);
     // 网络类错误给「网络异常」而不是笼统的「导出失败」
     expect(await screen.findByText('网络异常，请检查连接后重试')).toBeInTheDocument();
   });
@@ -149,7 +153,9 @@ describe('AdminHackathonPeoplePage — 人员管理页', () => {
       response: { status: 403, data: blob },
     });
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: /导出 CSV/ }));
+    const download = await screen.findByRole('button', { name: /导出 CSV/ });
+    await waitFor(() => expect(download).toBeEnabled());
+    fireEvent.click(download);
     expect(await screen.findByText(/没有导出权限/)).toBeInTheDocument();
   });
 
@@ -158,14 +164,16 @@ describe('AdminHackathonPeoplePage — 人员管理页', () => {
       new Error('timeout of 120000ms exceeded'),
     );
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: /导出 CSV/ }));
+    const download = await screen.findByRole('button', { name: /导出 CSV/ });
+    await waitFor(() => expect(download).toBeEnabled());
+    fireEvent.click(download);
     expect(await screen.findByText(/导出超时/)).toBeInTheDocument();
   });
   it('?tab=submissions直接进入参赛作品', async () => {
     renderPage('/admin/hackathons/h1/people?tab=submissions');
     await waitFor(() => expect(screen.getByRole('tab', { name: /参赛作品/ })).toHaveAttribute('aria-selected', 'true'));
     expect(await screen.findByText('暂无作品')).toBeInTheDocument();
-    expect(hackathonsApi.getAllSubmissions).toHaveBeenCalledWith('h1');
+    expect(hackathonsApi.listSubmissions).toHaveBeenCalledWith('h1', { page: 1, limit: 20 });
   });
 
 });

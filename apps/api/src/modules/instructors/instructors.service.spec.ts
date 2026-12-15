@@ -11,6 +11,9 @@
  */
 import { ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { CourseInstructorRole } from '@prisma/client';
+import { AuditLogController } from '../audit/audit-log.controller';
+import { AuditLogService } from '../audit/audit-log.service';
+import { InstructorsAdminController } from './instructors.controller';
 import { InstructorsService } from './instructors.service';
 
 // 内部 prisma 桩 — 只需要用到的子集
@@ -56,6 +59,8 @@ const mockPrisma: any = {
   },
   auditLog: {
     create: jest.fn(),
+    findMany: jest.fn(),
+    count: jest.fn(),
   },
   // 事务 stub: 调用回调 fn(tx) 透传; 数组模式: 透传到 Promise.all
   $transaction: jest.fn((arg: any) => {
@@ -98,6 +103,42 @@ describe('InstructorsService', () => {
     );
   });
 
+  it('按操作人查询同一讲师的编辑记录，重复保存仍归属于当次管理员', async () => {
+    const audit = new AuditLogService(mockPrisma);
+    const admin = new InstructorsAdminController(new InstructorsService(mockPrisma, audit));
+    const logs = new AuditLogController(audit);
+    const instructor = { id: 'i1', slug: 'instructor-1' };
+    mockPrisma.instructor.findUnique.mockResolvedValue(instructor);
+    mockPrisma.instructor.update.mockResolvedValue(instructor);
+
+    const rows: { userId?: string; action: string; entityId: string }[] = [];
+    mockPrisma.auditLog.create.mockImplementation(({ data }: { data: (typeof rows)[number] }) => {
+      rows.push(data);
+      return data;
+    });
+    const selectRows = ({ where }: { where: { userId?: string; action?: string } }) =>
+      rows.filter(row => (!where.userId || row.userId === where.userId)
+        && (!where.action || row.action === where.action));
+    mockPrisma.auditLog.findMany.mockImplementation(selectRows);
+    mockPrisma.auditLog.count.mockImplementation((query: Parameters<typeof selectRows>[0]) =>
+      selectRows(query).length,
+    );
+
+    const edit = { title: '新头衔' };
+    for (const userId of ['admin-a', 'admin-b', 'admin-a']) {
+      await admin.update(instructor.id, edit, { user: { userId } });
+    }
+
+    for (const [userId, total] of [['admin-a', 2], ['admin-b', 1]] as const) {
+      const result = await logs.list(userId, undefined, 'instructor.update');
+      expect(result.total).toBe(total);
+      expect(result.data).toHaveLength(total);
+      for (const row of result.data) {
+        expect(row).toMatchObject({ userId, action: 'instructor.update', entityId: instructor.id });
+      }
+    }
+  });
+
   // =============================================================
   // slugify / ensureUniqueSlug (走 create 路径间接测)
   // =============================================================
@@ -116,6 +157,7 @@ describe('InstructorsService', () => {
         // 不传 slug
         // 不传 expertiseIds, 所以 prisma.instructor.create 不会调 expertiseLinks
       });
+      expect(mockAuditLog.log.mock.calls[0][0].userId).toBeUndefined();
 
       expect(mockPrisma.instructor.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -131,7 +173,12 @@ describe('InstructorsService', () => {
       mockPrisma.instructor.findUnique.mockResolvedValueOnce(null);
       mockPrisma.instructor.create.mockResolvedValueOnce({ id: 'i1' });
 
-      await service.create({ name: 'John Smith 2' });
+      await new InstructorsAdminController(service).create(
+        { name: 'John Smith 2' }, { user: { userId: 'admin-a' } },
+      );
+      expect(mockAuditLog.log).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'instructor.create', userId: 'admin-a' }),
+      );
 
       expect(mockPrisma.instructor.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -148,6 +195,7 @@ describe('InstructorsService', () => {
       await expect(
         service.create({ name: '张三', slug: 'taken-slug' }),
       ).rejects.toThrow(ConflictException);
+      expect(mockAuditLog.log).not.toHaveBeenCalled();
     });
   });
 
@@ -165,7 +213,7 @@ describe('InstructorsService', () => {
         publishedAt: null,
       });
 
-      await service.softDelete('i1');
+      await new InstructorsAdminController(service).softDelete('i1', { user: { userId: 'admin-b' } });
 
       expect(mockPrisma.courseInstructorLink.deleteMany).toHaveBeenCalledWith({
         where: { instructorId: 'i1' },
@@ -176,7 +224,7 @@ describe('InstructorsService', () => {
         include: expect.anything(),
       });
       expect(mockAuditLog.log).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'instructor.softDelete' }),
+        expect.objectContaining({ action: 'instructor.softDelete', userId: 'admin-b' }),
       );
     });
 

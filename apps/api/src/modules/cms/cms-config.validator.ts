@@ -46,7 +46,7 @@ export function validateJsonValue(value: unknown, depth = 0, path = '$'): void {
   throw new BadRequestException(`JSON value at ${path} has unsupported type: ${t}`);
 }
 
-export function assertJsonSize(value: unknown): void {
+export function assertJsonSize(value: unknown, limit = MAX_JSON_SIZE_BYTES): void {
   let serialized: string;
   try {
     serialized = JSON.stringify(value);
@@ -59,9 +59,9 @@ export function assertJsonSize(value: unknown): void {
     throw new BadRequestException('JSON value serialized to undefined');
   }
   const size = Buffer.byteLength(serialized, 'utf8');
-  if (size > MAX_JSON_SIZE_BYTES) {
+  if (size > limit) {
     throw new BadRequestException(
-      `JSON value too large: ${size} bytes (max ${MAX_JSON_SIZE_BYTES})`,
+      `JSON value too large: ${size} bytes (max ${limit})`,
     );
   }
 }

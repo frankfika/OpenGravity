@@ -1,6 +1,6 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CreateAuthProviderDto, CreateQuickPromptDto, UpdateAuthProviderDto } from './cms-admin.dto';
+import { CreateSiteSettingDto, UpdateSiteSettingDto, CreateAuthProviderDto, CreateQuickPromptDto, UpdateAuthProviderDto } from './cms-admin.dto';
 
 describe('CreateQuickPromptDto', () => {
   it('accepts the QuickPrompt database fields used by the admin UI', async () => {
@@ -47,5 +47,17 @@ describe('AuthProvider DTO', () => {
 
     await expect(validate(create)).resolves.toHaveLength(0);
     await expect(validate(update)).resolves.toHaveLength(0);
+  });
+});
+
+describe('site settings under the application validation whitelist', () => {
+  const options = { whitelist: true, forbidNonWhitelisted: true };
+  it('accepts valueJson for initial publication and edits without allowing extra fields', async () => {
+    const body = { key: 'home.discovery', valueJson: [] };
+    await expect(validate(plainToInstance(CreateSiteSettingDto, body), options)).resolves.toHaveLength(0);
+    await expect(validate(plainToInstance(UpdateSiteSettingDto, { valueJson: [] }), options)).resolves.toHaveLength(0);
+    for (const invalid of [{ key: body.key }, { ...body, extra: true }]) {
+      await expect(validate(plainToInstance(CreateSiteSettingDto, invalid), options)).resolves.toHaveLength(1);
+    }
   });
 });

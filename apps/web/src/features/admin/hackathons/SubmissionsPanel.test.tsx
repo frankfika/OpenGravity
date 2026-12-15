@@ -8,7 +8,7 @@ import type { Submission } from '@secondplanet/shared-types';
 
 vi.mock('../../../lib/hackathonsApi', () => ({
   hackathonsApi: {
-    getAllSubmissions: vi.fn(),
+    listSubmissions: vi.fn(),
     judgeSubmission: vi.fn(),
     getSubmissionAttachmentUrl: vi.fn(),
   },
@@ -26,6 +26,10 @@ const submission: Submission = {
   updatedAt: '2026-10-01T00:00:00Z',
 };
 
+function mockItems(items: Submission[]) {
+  vi.mocked(hackathonsApi.listSubmissions).mockResolvedValue({ items, total: items.length });
+}
+
 function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
@@ -39,12 +43,12 @@ function renderPanel() {
 
 describe('SubmissionsPanel — 作品评审', () => {
   beforeEach(() => {
-    vi.mocked(hackathonsApi.getAllSubmissions).mockReset();
+    vi.mocked(hackathonsApi.listSubmissions).mockReset();
     vi.mocked(hackathonsApi.judgeSubmission).mockReset();
   });
 
   it('列出作品并把评分提交到评审接口', async () => {
-    vi.mocked(hackathonsApi.getAllSubmissions).mockResolvedValue([submission]);
+    mockItems([submission]);
     vi.mocked(hackathonsApi.judgeSubmission).mockResolvedValue({ ...submission, score: 88, status: 'under_review' });
 
     renderPanel();
@@ -70,7 +74,7 @@ describe('SubmissionsPanel — 作品评审', () => {
   });
 
   it('作品列表加载失败时给出重试入口', async () => {
-    vi.mocked(hackathonsApi.getAllSubmissions).mockRejectedValue(new Error('boom'));
+    vi.mocked(hackathonsApi.listSubmissions).mockRejectedValue(new Error('boom'));
 
     renderPanel();
 
@@ -78,7 +82,7 @@ describe('SubmissionsPanel — 作品评审', () => {
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });
   it('展开完整作品信息、外链、评语并使用签名地址下载附件', async () => {
-    vi.mocked(hackathonsApi.getAllSubmissions).mockResolvedValue([{
+    mockItems([{
       ...submission,
       description: '第一段完整介绍\n第二段完整介绍',
       demoUrl: 'https://example.com/demo',
@@ -103,7 +107,7 @@ describe('SubmissionsPanel — 作品评审', () => {
   });
 
   it('草稿明确标记未提交，可查看但不允许评审', async () => {
-    vi.mocked(hackathonsApi.getAllSubmissions).mockResolvedValue([{ ...submission, status: 'draft' }]);
+    mockItems([{ ...submission, status: 'draft' }]);
     renderPanel();
     expect(await screen.findByText('草稿 · 未提交')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '查看作品' })).toBeInTheDocument();
@@ -111,7 +115,7 @@ describe('SubmissionsPanel — 作品评审', () => {
   });
 
   it('shows a safe external material link and readable access code alongside historical attachments', async () => {
-    vi.mocked(hackathonsApi.getAllSubmissions).mockResolvedValue([{
+    mockItems([{
       ...submission,
       materialsUrl: 'https://pan.example.com/share/project',
       materialsAccessCode: 'aB19',
@@ -129,7 +133,7 @@ describe('SubmissionsPanel — 作品评审', () => {
   });
 
   it('does not turn an unsafe material URL into a clickable link', async () => {
-    vi.mocked(hackathonsApi.getAllSubmissions).mockResolvedValue([{ ...submission, materialsUrl: 'javascript:alert(1)' }]);
+    mockItems([{ ...submission, materialsUrl: 'javascript:alert(1)' }]);
     renderPanel();
     fireEvent.click(await screen.findByRole('button', { name: '查看作品' }));
     expect(screen.queryByRole('link', { name: '打开网盘下载' })).not.toBeInTheDocument();

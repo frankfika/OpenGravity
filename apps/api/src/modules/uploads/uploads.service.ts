@@ -57,6 +57,9 @@ export class UploadsService {
     dto: SignUploadDto,
     user: { userId: string; role: string },
   ): Promise<PresignResult & { scope: UploadScope }> {
+    if ((dto.scope === 'hackathon-content-image' || dto.scope === 'editor-image') && dto.refId) {
+      throw new BadRequestException('正文插图无需绑定海报或赛事');
+    }
     if (dto.scope === 'hackathon-application-file') {
       throw new BadRequestException('报名不支持上传附件，请使用链接字段');
     }
@@ -208,6 +211,9 @@ export class UploadsService {
     mimeType: string;
     writtenBack: boolean;
   }> {
+    if ((dto.scope === 'hackathon-content-image' || dto.scope === 'editor-image') && dto.refId) {
+      throw new BadRequestException('正文插图无需绑定海报或赛事');
+    }
     if (dto.scope === 'hackathon-application-file') {
       throw new BadRequestException('报名不支持上传附件，请使用链接字段');
     }
@@ -313,6 +319,8 @@ export class UploadsService {
       'resource': 'Resource',
       'course-thumbnail': 'Course',
       'degree-thumbnail': 'NanoDegree',
+      'editor-image': 'SiteSetting',
+      'hackathon-content-image': 'Hackathon',
       'hackathon-banner': 'Hackathon',
       'hackathon-portrait-banner': 'Hackathon',
       'hackathon-judge-avatar': 'Judge',

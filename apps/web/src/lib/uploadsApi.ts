@@ -21,6 +21,8 @@ export type UploadScope =
   | 'resource'
   | 'course-thumbnail'
   | 'degree-thumbnail'
+  | 'editor-image'
+  | 'hackathon-content-image'
   | 'hackathon-banner'
   | 'hackathon-portrait-banner'
   | 'hackathon-judge-avatar'

@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, Route, Routes, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HelmetProvider } from 'react-helmet-async';
 import { CourseListPage } from './CourseListPage';
@@ -27,7 +27,7 @@ const COURSES = [
     courseType: 'own', price: 299, tags: 'fine-tune', rating: 4.2, reviewCount: 8,
     enrollmentCount: 100, createdAt: '2026-08-20T00:00:00Z',
   },
-] as never[];
+];
 
 vi.mock('../../lib/api', () => ({
   default: { get: vi.fn() },
@@ -56,6 +56,11 @@ vi.mock('../../lib/cms', () => {
   };
 });
 
+function LocationProbe() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)} data-testid="address">{useLocation().search}</button>;
+}
+
 function renderCourses(initialEntries = ['/courses']) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -64,7 +69,11 @@ function renderCourses(initialEntries = ['/courses']) {
     <HelmetProvider>
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={initialEntries}>
-          <CourseListPage />
+          <LocationProbe />
+          <Routes>
+            <Route path="/courses" element={<CourseListPage />} />
+            <Route path="/courses/:id" element={<div>详情</div>} />
+          </Routes>
         </MemoryRouter>
       </QueryClientProvider>
     </HelmetProvider>,
@@ -120,4 +129,83 @@ describe('CourseListPage', () => {
     expect(await screen.findByText('没有匹配的课程')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '清除筛选' })).toBeInTheDocument();
   });
+});
+it('标签按课程去重，JSON 和逗号文本中的同一标签都能筛中', async () => {
+  const tags = ['["LLM","安全"]', '["Agent","LLM"]', 'RAG， LLM ,LLM', null];
+  vi.mocked(api.get).mockResolvedValue({ data: tags.map((value, i) => ({
+    ...COURSES[0], id: String(i), title: '课程' + i, tags: value,
+  })) });
+  renderCourses();
+  await screen.findByText('课程3');
+  fireEvent.click(screen.getByText('更多筛选'));
+  fireEvent.click(screen.getByRole('button', { name: 'LLM' }));
+  expect(screen.queryByText('课程3')).toBeNull();
+  expect(screen.getAllByRole('link', { name: /查看课程/ })).toHaveLength(3);
+});
+
+it('价格徽标保留分位和整数并区分免费、公益', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: [
+    ...COURSES, { ...COURSES[1], id: 'p', price: 59.99 }, { ...COURSES[0], id: 'a', costType: 'charity' },
+  ] });
+  renderCourses();
+  expect(await screen.findByText('¥59.99')).toBeVisible();
+  expect(screen.getByText('¥299')).toBeVisible();
+  for (const label of ['免费', '公益']) expect(screen.getAllByText(label)).toHaveLength(2);
+});
+
+it('分钟和小时按上限分档，周数、空值与未知单位仅在未筛时显示', async () => {
+  const durations = ['90 分钟', '4h', '5 小时', '6h', '8小时', '8h 1m', '12 hours', '13h', '4 周', '', null, '未知'];
+  vi.mocked(api.get).mockResolvedValue({ data: durations.map((duration, i) => ({
+    ...COURSES[0], id: String(i), title: '课' + i, duration,
+  })) });
+  renderCourses();
+  await screen.findByText('课0');
+  fireEvent.click(screen.getByText('更多筛选'));
+  for (const [label, ids] of [
+    ['4 小时以内', [0, 1]], ['超过 4 至 8 小时', [2, 3, 4]],
+    ['超过 8 至 12 小时', [5, 6]], ['超过 12 小时', [7]],
+  ] as const) {
+    const button = screen.getByRole('button', { name: label });
+    fireEvent.click(button);
+    expect(screen.getAllByRole('link', { name: /查看课程/ }).map(a => a.getAttribute('href')))
+      .toEqual(ids.map(i => '/courses/' + i));
+    fireEvent.click(button);
+  }
+  expect(screen.getAllByRole('link', { name: /查看课程/ })).toHaveLength(durations.length);
+});
+
+it.each([
+  ['?q=missing', '清空搜索，查看全部课程'],
+  ['?q=missing&cost=paid', '清空搜索和筛选'],
+  ['?cost=charity', '清除筛选'],
+])('空态清除 %s 后防抖不会重新写入关键词', async (params, action) => {
+  vi.mocked(api.get).mockImplementation(async url => ({ data: url.includes('search=') ? [] : COURSES }));
+  renderCourses(['/courses' + params]);
+  await screen.findByText(/没找到|没有匹配的课程/);
+  fireEvent.click(screen.getAllByRole('button', { name: action }).at(-1)!);
+  await screen.findByText('RAG 系统实战');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(screen.getByTestId('address')).toBeEmptyDOMElement();
+  expect(screen.getByText('大模型微调付费课')).toBeVisible();
+});
+
+it('连续进入详情再返回后保留搜索、筛选、排序与页码', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: Array.from({ length: 26 }, (_, i) => ({
+    ...COURSES[1], id: String(i), title: '付费课' + i,
+  })) });
+  renderCourses(['/courses?q=课']);
+  await screen.findByText('付费课0');
+  fireEvent.click(screen.getByRole('checkbox', { name: '付费' }));
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'recent' } });
+  fireEvent.click(await screen.findByRole('button', { name: '下一页' }));
+  for (const id of [24, 25]) {
+    fireEvent.click(await screen.findByRole('link', { name: '查看课程：付费课' + id }));
+    await screen.findByText('详情');
+    fireEvent.click(screen.getByTestId('address'));
+    expect(await screen.findByRole('spinbutton')).toHaveValue(2);
+    expect(screen.getByRole('checkbox', { name: '付费' })).toBeChecked();
+    expect(screen.getByRole('combobox')).toHaveValue('recent');
+    expect(screen.getByRole('searchbox')).toHaveValue('课');
+  }
 });

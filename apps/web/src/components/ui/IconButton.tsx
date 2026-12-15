@@ -5,7 +5,7 @@
  *   - iOS HIG:触摸目标 ≥44x44
  *   - 8px 圆角(rounded-md),不用胶囊
  *   - 焦点环 2px brand-500 + 2px offset
- *   - variant:default(中性 hover) / primary(teal) / danger
+ *   - variant:default(中性 hover) / primary(品牌色) / danger
  *
  * 使用场景:
  *   - Layout 顶部的主题切换/搜索/通知/菜单按钮

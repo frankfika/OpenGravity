@@ -1,0 +1,56 @@
+.og-header, .og-panels {
+  width: min(1112px, 86%);
+  margin: auto;
+}
+.og-header, .og-logo, .og-nav, .og-nav > div > button, .og-login {
+  display: flex;
+  align-items: center;
+}
+.og-header {
+  position: relative;
+  justify-content: space-between;
+  height: var(--gravity-header);
+}
+.og-logo {
+  min-width: 0;
+  gap: 8px;
+  font: 700 25px/1.2 var(--font-sans);
+  letter-spacing: -.055em;
+  max-width: 30%;
+}
+.og-logo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.og-nav { gap: clamp(20px, 3vw, 40px); font-size: 15px; color: var(--neutral-600); }
+.og-nav > a, .og-nav button { position: relative; line-height: 44px; gap: 5px; }
+.og-nav > a[aria-current] { color: var(--neutral-900); font-weight: 600; }
+.og-nav > a[aria-current]::after {
+  content: ''; position: absolute; left: calc(50% - 9px); bottom: 0;
+  width: 18px; height: 3px; border-radius: 4px; background: var(--gravity);
+}
+.og-nav :is(a,button):hover { color: var(--gravity); }
+.og-menu {
+  position: absolute; top: 100%; right: -12px; padding: 6px; width: 150px;
+  max-height: calc(100dvh - 100px); overflow: auto; border-radius: 16px;
+  border: 1px solid var(--neutral-200); background: var(--neutral-0); box-shadow: 0 10px 30px #29225212;
+}
+.og-menu > * { width: 100%; padding: 0 14px; text-align: left; line-height: 44px; }
+.og-menu a:not(.md\:hidden) { display: block; }
+.og-login {
+  background: var(--neutral-900); color: var(--neutral-0); border-radius: 30px;
+  padding: 0 24px; min-height: 44px; font-size: 14px; font-weight: 550; white-space: nowrap;
+}
+.og-login[aria-current], .og-login:hover { background: var(--gravity); }
+@media (min-width: 1024px) {
+  .og-nav { position: absolute; left: 50%; transform: translateX(-50%); }
+}
+@media (max-width: 1023px) {
+  .og-header, .og-panels { width: 91%; }
+  .og-logo { font-size: 21px; }
+  .og-logo img { width: 32px; }
+}
+@media (max-width: 767px) {
+  .og-logo { font-size: 20px; gap: 5px; max-width: 54%; }
+  .og-nav { margin-left: auto; margin-right: 14px; font-size: 14px; }
+  .og-nav > a { display: none; }
+  .og-menu > a { display: block; }
+  .og-login { padding: 0 15px; font-size: 13px; }
+}

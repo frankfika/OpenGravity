@@ -132,6 +132,7 @@ export const hackathonsApi = {
     status?: string;
     search?: string;
     includeUnpublished?: boolean;
+    page?: number;
   }): Promise<HackathonListItem[]> => {
     const { data } = await api.get(PREFIX, { params });
     return data;
@@ -259,8 +260,31 @@ export const hackathonsApi = {
     return data;
   },
 
+  updateAnnouncement: async (id: string, announcementId: string, payload: CreateAnnouncementRequest): Promise<Announcement> => {
+    const { data } = await api.patch(`${PREFIX}/${id}/announcements/${announcementId}`, payload);
+    return data;
+  },
+
   getMySubmissions: async (id: string): Promise<Submission[]> => {
     const { data } = await api.get(`${PREFIX}/${id}/submissions`);
+    return data;
+  },
+
+  listSubmissions: async (
+    id: string,
+    params: { search?: string; status?: SubmissionStatus; page: number; limit: number },
+  ): Promise<{ items: Submission[]; total: number }> => {
+    const { data } = await api.get(`${PREFIX}/${id}/submissions/page`, { params });
+    return data;
+  },
+
+  exportSubmissionsCsv: async (
+    id: string,
+    params: { search?: string; status?: SubmissionStatus },
+  ): Promise<Blob> => {
+    const { data } = await api.get(`${PREFIX}/${id}/submissions/export`, {
+      responseType: 'blob', params, timeout: 120_000,
+    });
     return data;
   },
 

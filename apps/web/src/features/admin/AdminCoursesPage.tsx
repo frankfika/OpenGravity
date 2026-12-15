@@ -1,3 +1,5 @@
+import { markdownSummary } from '../../lib/markdownSummary';
+import { MarkdownEditor } from '../../components/MarkdownEditor';
 /**
  * AdminCoursesPage — v1.3.0 全部接真后端(无 mock)
  *
@@ -19,7 +21,7 @@
  * v1.3.0 起:资源管理从「课程级 P2 占位 tab」迁到「课时面板内」,因为 Resource model 是 lesson 级。
  * v1.4.0 起 (2026-08-04): 新增 instructors tab (讲师体系 e35d526 全链路)
  */
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useRef, useLayoutEffect, createContext, useContext } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -38,6 +40,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import api from '../../lib/api';
+import { extractErrorMessage } from '../../lib/apiError';
 import { useToast } from '../../components/auth/Toast';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { instructorsApi } from '../../lib/instructorsApi';
@@ -80,7 +83,7 @@ function CourseListView({
   onEdit,
   isEditing,
 }: {
-  onEdit: (id: string) => void;
+  onEdit: (id: string, trigger: HTMLButtonElement) => void;
   isEditing: boolean;
 }) {
   const queryClient = useQueryClient();
@@ -92,6 +95,7 @@ function CourseListView({
   // P2-3 a11y: 导入区两个原生控件的可访问名(label 关联, 不改视觉)
   const importUrlId = useId();
   const batchUrlsId = useId();
+  const [importing,setImporting]=useState(false);
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -107,7 +111,7 @@ function CourseListView({
     price: 0,
   });
 
-  const { data: courses } = useQuery({
+  const { data: courses, isPending, isError, refetch } = useQuery({
     queryKey: ['admin-courses'],
     queryFn: async () => {
       const { data } = await api.get<Course[]>('/api/v1/courses');
@@ -143,9 +147,15 @@ function CourseListView({
     },
   });
 
+  const { showToast } = useToast();
+  const [pendingDelete, setPendingDelete] = useState<Course | null>(null);
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/api/v1/courses/${id}`),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
+      showToast('课程已删除', 'success');
+      queryClient.removeQueries({ queryKey: ['admin-course-edit', id] });
+      queryClient.removeQueries({ queryKey: ['course', id] });
+      queryClient.invalidateQueries({ queryKey: ['admin-courses-for-degree'] });
       queryClient.invalidateQueries({ queryKey: ['admin-courses'] });
       queryClient.invalidateQueries({ queryKey: ['courses'] });
     },
@@ -198,6 +208,7 @@ function CourseListView({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (importing) return;
     createMutation.mutate({
       ...form,
       price: Number(form.price),
@@ -465,12 +476,11 @@ function CourseListView({
             />
           </div>
           <div className="mt-4">
-            <AdminField
+            <MarkdownEditor publicImages imageScope="editor-image" onBusyChange={setImporting}
               label={t('admin.courses.field.description', '课程描述')}
-              multiline
               required
               value={form.description}
-              onChange={(v) => setForm({ ...form, description: v })}
+              onChange={(description) => setForm(prev => ({ ...prev, description }))}
             />
           </div>
           <div className="mt-4">
@@ -497,7 +507,7 @@ function CourseListView({
             />
           </div>
           <div className="flex gap-2 mt-6 pt-4 border-t border-neutral-200/80">
-            <AdminButton type="submit" disabled={createMutation.isPending}>
+            <AdminButton type="submit" disabled={importing || createMutation.isPending}>
               {t('admin.courses.action.save', '保存课程')}
             </AdminButton>
             <AdminButton
@@ -535,7 +545,7 @@ function CourseListView({
             <div className="col-span-12 md:col-span-4 font-semibold tracking-tight text-neutral-900 truncate">
               <button
                 type="button"
-                onClick={() => onEdit(course.id)}
+                onClick={event => onEdit(course.id, event.currentTarget)}
                 disabled={isEditing}
                 className="hover:text-brand-900 hover:underline text-left disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
@@ -575,7 +585,7 @@ function CourseListView({
             <div className="col-span-12 md:col-span-1 flex items-center justify-start md:justify-end gap-1">
               <button
                 type="button"
-                onClick={() => onEdit(course.id)}
+                onClick={event => onEdit(course.id, event.currentTarget)}
                 disabled={isEditing}
                 className="p-2 rounded-lg text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 transition-colors disabled:opacity-30"
                 title="编辑"
@@ -583,7 +593,12 @@ function CourseListView({
                 <Pencil className="w-3.5 h-3.5" />
               </button>
               <button
-                onClick={() => deleteMutation.mutate(course.id)}
+                type="button"
+                onClick={event => {
+                  event.currentTarget.focus();
+                  deleteMutation.reset();
+                  setPendingDelete(course);
+                }}
                 className="p-2 rounded-lg text-neutral-500 hover:bg-danger-100 hover:text-danger-700 transition-colors"
                 title="删除"
               >
@@ -592,7 +607,14 @@ function CourseListView({
             </div>
           </div>
         ))}
-        {(!courses || courses.length === 0) && (
+        {isPending && <div role="status" className="p-8 text-center">加载课程中…</div>}
+        {isError && (
+          <div role="alert" className="p-8 text-center text-danger-700">
+            加载课程失败
+            <AdminButton variant="secondary" size="sm" onClick={() => refetch()}>重试</AdminButton>
+          </div>
+        )}
+        {courses?.length === 0 && !isError && (
           <div className="p-16 text-center">
             <Sparkles className="w-6 h-6 mx-auto mb-3 text-neutral-500" />
             <p className="text-sm text-neutral-500">
@@ -601,6 +623,23 @@ function CourseListView({
           </div>
         )}
       </div>
+      {pendingDelete && (
+        <ConfirmDialog
+          open
+          title="删除课程"
+          description={<>
+            将永久删除「{pendingDelete.title}」及其课程内容，删除后无法恢复。
+            {deleteMutation.isError && (
+              <span role="alert" className="block mt-2 text-danger-700">
+                {extractErrorMessage(deleteMutation.error, '删除失败，请稍后重试')}
+              </span>
+            )}
+          </>}
+          confirmText={deleteMutation.isError ? '重试删除' : '确认删除'}
+          onConfirm={async () => { await deleteMutation.mutateAsync(pendingDelete.id); }}
+          onClose={() => setPendingDelete(null)}
+        />
+      )}
     </div>
   );
 }
@@ -661,7 +700,8 @@ function useCourseEdit(courseId: string | undefined) {
   const updateCourse = useMutation({
     mutationFn: (payload: Partial<CourseForEdit> & { learningPoints?: string[]; tags?: string[] }) =>
       coursesAdminApi.updateCourse(courseId!, payload),
-    onSuccess: () => {
+    onSuccess: (_, patch) => {
+      queryClient.setQueryData<CourseForEdit>(['admin-course-edit', courseId], old => old && { ...old, ...patch });
       queryClient.invalidateQueries({ queryKey: ['admin-course-edit', courseId] });
       queryClient.invalidateQueries({ queryKey: ['admin-courses'] });
       queryClient.invalidateQueries({ queryKey: ['courses'] });
@@ -734,34 +774,48 @@ function IndustryCategorySelects({
 // InfoTab — 基本信息(接 PATCH /api/v1/courses/:id 真后端)
 // ──────────────────────────────────────────────────────────────────────
 
+const DirtyForms = createContext<Set<string> | null>(null);
+
+function useDirtyForm(dirty: boolean) {
+  const registry = useContext(DirtyForms);
+  const key = useId();
+  useLayoutEffect(() => {
+    if (dirty) registry?.add(key);
+    return () => { registry?.delete(key); };
+  }, [dirty, registry, key]);
+}
+
+function hasChanges<T extends object>(form: T, source: T) {
+  return Object.keys(source).some(key => form[key as keyof T] !== source[key as keyof T]);
+}
+
+// 每个页签有独立的编辑副本。重拉课程或其他页签保存时不覆盖本地输入。
+function useCourseDraft<T extends object>(source: T) {
+  const [draft, setDraft] = useState<T | null>(null);
+  const dirty = draft !== null && hasChanges(draft, source);
+  useDirtyForm(dirty);
+  const value = draft ?? source;
+  // 请求发出后继续输入的内容仍然是草稿。
+  const saved = () => setDraft(current => current === draft ? null : current);
+  return { value, setDraft, dirty, saved };
+}
+
 function InfoTab({ courseId }: { courseId: string }) {
+  const [importing,setImporting]=useState(false);
   const { courseQuery, updateCourse } = useCourseEdit(courseId);
   const course = courseQuery.data;
   const { getLabel: getLevelLabel } = useEnum('course_level');
   const { t } = useI18n();
-  const [form, setForm] = useState<{
-    title: string;
-    description: string;
-    level: string;
-    duration: string;
-    thumbnail: string;
-    industryId: string;
-    categoryId: string;
-  }>({ title: '', description: '', level: 'Beginner', duration: '', thumbnail: '', industryId: '', categoryId: '' });
-
-  useEffect(() => {
-    if (course) {
-      setForm({
-        title: course.title ?? '',
-        description: course.description ?? '',
-        level: course.level ?? 'Beginner',
-        duration: course.duration ?? '',
-        thumbnail: course.thumbnail ?? '',
-        industryId: course.industryId ?? course.industry?.id ?? '',
-        categoryId: course.categoryId ?? course.category?.id ?? '',
-      });
-    }
-  }, [course?.id, course?.title, course?.description, course?.level, course?.duration, course?.thumbnail, course?.industryId, course?.categoryId]);
+  useDirtyForm(importing);
+  const { value: form, setDraft: setForm, dirty, saved } = useCourseDraft({
+    title: course?.title ?? '',
+    description: course?.description ?? '',
+    level: course?.level ?? 'Beginner',
+    duration: course?.duration ?? '',
+    thumbnail: course?.thumbnail ?? '',
+    industryId: course?.industryId ?? course?.industry?.id ?? '',
+    categoryId: course?.categoryId ?? course?.category?.id ?? '',
+  });
 
   if (courseQuery.isLoading) {
     return (
@@ -770,7 +824,7 @@ function InfoTab({ courseId }: { courseId: string }) {
       </div>
     );
   }
-  if (courseQuery.isError) {
+  if (courseQuery.isError && !course) {
     return (
       <div className="p-8 text-center text-sm text-danger-700">
         {t('common.error.data_load', '加载失败')}:{(courseQuery.error as any)?.message ?? t('common.error.unknown', '未知错误')}
@@ -786,8 +840,7 @@ function InfoTab({ courseId }: { courseId: string }) {
         categoryId: form.categoryId || null,
       },
       {
-        onSuccess: () => alert(t('admin.courses.toast.saved', '已保存')),
-        onError: (e: any) => alert(t('admin.courses.toast.save_failed', '保存失败:') + (e?.response?.data?.message ?? e?.message ?? t('common.error.unknown', '未知错误'))),
+        onSuccess: saved,
       },
     );
   };
@@ -833,7 +886,7 @@ function InfoTab({ courseId }: { courseId: string }) {
           <IndustryCategorySelects
             industryId={form.industryId}
             categoryId={form.categoryId}
-            onChange={(industryId, categoryId) => setForm((f) => ({ ...f, industryId, categoryId }))}
+            onChange={(industryId, categoryId) => setForm({ ...form, industryId, categoryId })}
           />
           <div className="md:col-span-2">
             <AdminField
@@ -844,12 +897,10 @@ function InfoTab({ courseId }: { courseId: string }) {
           </div>
         </div>
         <div className="mt-4">
-          <AdminField
+          <MarkdownEditor publicImages imageScope="editor-image" onBusyChange={setImporting}
             label={t('admin.courses.field.description', '课程描述')}
             value={form.description}
-            onChange={(v) => setForm({ ...form, description: v })}
-            multiline
-            rows={4}
+            onChange={(description) => setForm(prev => ({ ...(prev ?? form), description }))}
           />
         </div>
         <div className="mt-5 flex items-center gap-2.5">
@@ -857,11 +908,14 @@ function InfoTab({ courseId }: { courseId: string }) {
             variant="primary"
             size="sm"
             onClick={save}
-            disabled={updateCourse.isPending}
+            disabled={importing || updateCourse.isPending}
           >
             {updateCourse.isPending ? '保存中…' : '保存修改'}
           </AdminButton>
-          {updateCourse.isSuccess && (
+          {updateCourse.isError && (
+            <span role="alert" className="text-sm text-danger-700">{extractErrorMessage(updateCourse.error, '保存失败，请重试')}</span>
+          )}
+          {updateCourse.isSuccess && !dirty && (
             <span className="inline-flex rounded-full bg-success-100 text-success-700 px-2.5 py-0.5 text-[11px] font-semibold">
               已保存
             </span>
@@ -1036,6 +1090,7 @@ function ChaptersTab({ courseId }: { courseId: string }) {
   const [mobileChaptersOpen, setMobileChaptersOpen] = useState(false);
   // P2-3 a11y: 新模块标题输入框的可访问名
   const newChapterTitleId = useId();
+  useDirtyForm(!!newChapterTitle.trim());
 
   const chapters = chaptersQuery.data ?? [];
 
@@ -1208,6 +1263,7 @@ function ChaptersTab({ courseId }: { courseId: string }) {
         </div>
         {activeLesson ? (
           <LessonDetail
+            key={activeLesson.lesson.id}
             lesson={activeLesson.lesson}
             onDelete={() => {
               if (confirm(`删除课时「${activeLesson.lesson.title}」？`)) {
@@ -1236,6 +1292,7 @@ function NewLessonRow({ chapterId: _chapterId, onAdd }: { chapterId: string; onA
   const [title, setTitle] = useState('');
   // P2-3 a11y: 每个章节一行, 用 useId 保证 id 不重复
   const titleId = useId();
+  useDirtyForm(open && !!title.trim());
   if (!open) {
     return (
       <button
@@ -1278,7 +1335,7 @@ function NewLessonRow({ chapterId: _chapterId, onAdd }: { chapterId: string; onA
             setOpen(false);
           }
         }}
-        className="px-2.5 h-7 rounded-lg bg-neutral-900 text-neutral-0 text-xs font-semibold hover:bg-neutral-800 transition-colors"
+        className="px-2.5 h-7 rounded-lg bg-brand-700 text-ink-fg dark:text-neutral-950 text-xs font-semibold hover:bg-brand-900 transition-colors"
       >
         +
       </button>
@@ -1294,6 +1351,7 @@ function NewLessonRow({ chapterId: _chapterId, onAdd }: { chapterId: string; onA
 
 function LessonDetail({ lesson, onDelete }: { lesson: ChapterLesson; onDelete: () => void }) {
   const queryClient = useQueryClient();
+  const [importing,setImporting]=useState(false);
   const [title, setTitle] = useState(lesson.title);
   const [description, setDescription] = useState(lesson.description ?? '');
   const [videoUrl, setVideoUrl] = useState(lesson.videoUrl ?? '');
@@ -1311,12 +1369,10 @@ function LessonDetail({ lesson, onDelete }: { lesson: ChapterLesson; onDelete: (
   const resourceTypeId = useId();
   const resourceUrlId = useId();
 
-  useEffect(() => {
-    setTitle(lesson.title);
-    setDescription(lesson.description ?? '');
-    setVideoUrl(lesson.videoUrl ?? '');
-    setIsPreview(lesson.isPreview);
-  }, [lesson.id]);
+  const [baseline, setBaseline] = useState({ title, description, videoUrl, isPreview });
+  const lessonForm = { title, description, videoUrl, isPreview };
+  const dirty = hasChanges(lessonForm, baseline);
+  useDirtyForm(dirty || importing || !!newResource.title || !!newResource.url);
 
   // 资源:优先用 lesson.resources(章节树一次拉到位),否则单独拉
   const resourcesQuery = useQuery({
@@ -1326,8 +1382,11 @@ function LessonDetail({ lesson, onDelete }: { lesson: ChapterLesson; onDelete: (
   });
 
   const save = useMutation({
-    mutationFn: () =>
-      coursesAdminApi.updateLesson(lesson.id, { title, description, videoUrl, isPreview }),
+    mutationFn: (fields: typeof lessonForm) => coursesAdminApi.updateLesson(lesson.id, fields),
+    onSuccess: (_, fields) => {
+      setBaseline(fields);
+      queryClient.invalidateQueries({ queryKey: ['admin-course-chapters'] });
+    },
   });
 
   const createResource = useMutation({
@@ -1384,14 +1443,7 @@ function LessonDetail({ lesson, onDelete }: { lesson: ChapterLesson; onDelete: (
             />
           </div>
         </div>
-        <AdminField
-          label="描述 / 笔记"
-          value={description}
-          onChange={setDescription}
-          multiline
-          rows={6}
-          placeholder="支持 Markdown（生产环境可接渲染器）"
-        />
+        <MarkdownEditor publicImages imageScope="editor-image" onBusyChange={setImporting} label="描述 / 笔记" value={description} onChange={setDescription} />
         <label className="inline-flex items-center gap-2 text-sm cursor-pointer text-neutral-700">
           <input
             type="checkbox"
@@ -1406,15 +1458,16 @@ function LessonDetail({ lesson, onDelete }: { lesson: ChapterLesson; onDelete: (
         <AdminButton
           variant="primary"
           size="sm"
-          onClick={() => save.mutate()}
-          disabled={save.isPending}
+          onClick={() => save.mutate(lessonForm)}
+          disabled={importing || save.isPending}
         >
           {save.isPending ? '保存中…' : '保存课时'}
         </AdminButton>
         <AdminButton variant="danger" size="sm" onClick={onDelete}>
           删除课时
         </AdminButton>
-        {save.isSuccess && (
+        {save.isError && <span role="alert">{extractErrorMessage(save.error, '保存失败，请重试')}</span>}
+        {save.isSuccess && !dirty && (
           <span className="inline-flex rounded-full bg-success-100 text-success-700 px-2.5 py-0.5 text-[11px] font-semibold">
             已保存
           </span>
@@ -1598,7 +1651,10 @@ const EMPTY_PRACTICE_FORM = {
 function PracticesTab({ courseId }: { courseId: string }) {
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [importing,setImporting]=useState(false);
   const [form, setForm] = useState(EMPTY_PRACTICE_FORM);
+  const [baseline, setBaseline] = useState(EMPTY_PRACTICE_FORM);
+  useDirtyForm(importing || hasChanges(form, baseline));
 
   const projectsQuery = useQuery({
     queryKey: ['admin-practices', courseId],
@@ -1632,6 +1688,7 @@ function PracticesTab({ courseId }: { courseId: string }) {
       refresh();
       setEditingId(null);
       setForm(EMPTY_PRACTICE_FORM);
+      setBaseline(EMPTY_PRACTICE_FORM);
     },
   });
 
@@ -1642,7 +1699,7 @@ function PracticesTab({ courseId }: { courseId: string }) {
 
   const editProject = (project: PracticeProject) => {
     setEditingId(project.id);
-    setForm({
+    const next = {
       title: project.title,
       description: project.description,
       projectUrl: project.projectUrl,
@@ -1654,10 +1711,12 @@ function PracticesTab({ courseId }: { courseId: string }) {
       requirements: project.requirements ?? '',
       objectives: project.objectives ?? '',
       isActive: project.isActive,
-    });
+    };
+    setBaseline(next);
+    setForm(next);
   };
 
-  const canSave = form.title.trim() && form.description.trim() && form.projectUrl.trim()
+  const canSave = !importing && form.title.trim() && form.description.trim() && form.projectUrl.trim()
     && Number(form.estimatedTime) > 0 && Number.isInteger(Number(form.estimatedTime));
 
   return (
@@ -1682,7 +1741,7 @@ function PracticesTab({ courseId }: { courseId: string }) {
             <AdminButton
               variant="secondary"
               size="sm"
-              onClick={() => { setEditingId(null); setForm(EMPTY_PRACTICE_FORM); }}
+              onClick={() => { setEditingId(null); setForm(EMPTY_PRACTICE_FORM); setBaseline(EMPTY_PRACTICE_FORM); }}
             >
               取消编辑
             </AdminButton>
@@ -1692,7 +1751,7 @@ function PracticesTab({ courseId }: { courseId: string }) {
           <AdminField label="项目名称" value={form.title} onChange={(title) => setForm((v) => ({ ...v, title }))} required />
           <AdminField label="项目地址" value={form.projectUrl} onChange={(projectUrl) => setForm((v) => ({ ...v, projectUrl }))} type="url" required />
         </div>
-        <AdminField label="项目说明" value={form.description} onChange={(description) => setForm((v) => ({ ...v, description }))} multiline required />
+        <MarkdownEditor publicImages imageScope="editor-image" onBusyChange={setImporting} label="项目说明" value={form.description} onChange={(description) => setForm((v) => ({ ...v, description }))} required />
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <AdminSelect
             label="难度"
@@ -1777,7 +1836,7 @@ function PracticesTab({ courseId }: { courseId: string }) {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-neutral-500 mt-1 line-clamp-2">{project.description}</p>
+                <p className="text-xs text-neutral-500 mt-1 line-clamp-2">{markdownSummary(project.description)}</p>
               </div>
               <div className="flex shrink-0 gap-1">
                 <button
@@ -1812,22 +1871,17 @@ function PracticesTab({ courseId }: { courseId: string }) {
 function PricingTab({ courseId }: { courseId: string }) {
   const { courseQuery, updateCourse } = useCourseEdit(courseId);
   const course = courseQuery.data;
-  const [costType, setCostType] = useState<'free' | 'paid' | 'charity'>('free');
-  const [price, setPrice] = useState(0);
-
-  useEffect(() => {
-    if (course) {
-      setCostType(course.costType);
-      setPrice(course.price);
-    }
-  }, [course?.id, course?.costType, course?.price]);
+  const { value, setDraft, dirty, saved } = useCourseDraft({
+    costType: course?.costType ?? 'free', price: course?.price ?? 0,
+  });
+  const { costType, price } = value;
 
   if (courseQuery.isLoading) return <div className="p-8 text-center text-sm text-neutral-600">加载中…</div>;
 
   const save = () => {
     updateCourse.mutate(
       { costType, price: costType === 'free' ? 0 : price },
-      { onSuccess: () => alert('已保存') },
+      { onSuccess: saved },
     );
   };
 
@@ -1860,7 +1914,7 @@ function PricingTab({ courseId }: { courseId: string }) {
                     type="radio"
                     name="plan"
                     checked={active}
-                    onChange={() => setCostType(p.id)}
+                    onChange={() => setDraft({ costType: p.id, price })}
                     className="w-4 h-4 accent-brand-700"
                   />
                   <span className="text-sm font-semibold text-neutral-900">{p.title}</span>
@@ -1882,7 +1936,7 @@ function PricingTab({ courseId }: { courseId: string }) {
             label="售价 (¥)"
             type="number"
             value={String(price)}
-            onChange={(v) => setPrice(Number(v))}
+            onChange={(v) => setDraft({ costType, price: Number(v) })}
           />
         </div>
       )}
@@ -1891,7 +1945,10 @@ function PricingTab({ courseId }: { courseId: string }) {
         <AdminButton variant="primary" size="sm" onClick={save} disabled={updateCourse.isPending}>
           {updateCourse.isPending ? '保存中…' : '保存修改'}
         </AdminButton>
-        {updateCourse.isSuccess && (
+        {updateCourse.isError && (
+          <span role="alert" className="text-sm text-danger-700">{extractErrorMessage(updateCourse.error, '保存失败，请重试')}</span>
+        )}
+        {updateCourse.isSuccess && !dirty && (
           <span className="inline-flex rounded-full bg-success-100 text-success-700 px-2.5 py-0.5 text-[11px] font-semibold">
             已保存
           </span>
@@ -1939,6 +1996,8 @@ function InstructorsTab({ courseId }: { courseId: string }) {
   const [newIsPrimary, setNewIsPrimary] = useState(false);
   const [pendingUnlink, setPendingUnlink] = useState<CourseInstructorLinkFull | null>(null);
 
+  useDirtyForm(!!newInstructorId || newIsPrimary || newRole !== 'instructor');
+
   // 当前课程下所有讲师 link
   const linksQuery = useQuery({
     queryKey: ['admin-course-instructors', courseId],
@@ -1963,6 +2022,7 @@ function InstructorsTab({ courseId }: { courseId: string }) {
       queryClient.invalidateQueries({ queryKey: ['courses'] });
       showToast('讲师已挂载', 'success');
       setNewInstructorId('');
+      setNewRole('instructor');
       setNewIsPrimary(false);
     },
     onError: (e: any) => showToast(`挂载失败: ${e?.response?.data?.message ?? e.message}`, 'error'),
@@ -2126,18 +2186,16 @@ function InstructorsTab({ courseId }: { courseId: string }) {
 function PublishTab({ courseId }: { courseId: string }) {
   const { courseQuery, updateCourse } = useCourseEdit(courseId);
   const course = courseQuery.data;
-  const [isPublished, setIsPublished] = useState(false);
-
-  useEffect(() => {
-    if (course) setIsPublished(course.status === 'published');
-  }, [course?.id, course?.status]);
+  const { value: { isPublished }, setDraft, dirty, saved } = useCourseDraft({
+    isPublished: course?.status === 'published',
+  });
 
   if (courseQuery.isLoading) return <div className="p-8 text-center text-sm text-neutral-500">加载中…</div>;
 
   const save = () => {
     updateCourse.mutate(
       { status: isPublished ? 'published' : 'unpublished' },
-      { onSuccess: () => alert(isPublished ? '已发布' : '已下架') },
+      { onSuccess: saved },
     );
   };
 
@@ -2153,7 +2211,7 @@ function PublishTab({ courseId }: { courseId: string }) {
           </div>
           <button
             type="button"
-            onClick={() => setIsPublished((p) => !p)}
+            onClick={() => setDraft({ isPublished: !isPublished })}
             className={cn(
               'relative w-12 h-7 rounded-full transition-colors',
               isPublished ? 'bg-brand-700' : 'bg-neutral-200',
@@ -2174,7 +2232,10 @@ function PublishTab({ courseId }: { courseId: string }) {
         <AdminButton variant="primary" size="sm" onClick={save} disabled={updateCourse.isPending}>
           {updateCourse.isPending ? '处理中…' : isPublished ? '发布课程' : '下架课程'}
         </AdminButton>
-        {updateCourse.isSuccess && (
+        {updateCourse.isError && (
+          <span role="alert" className="text-sm text-danger-700">{extractErrorMessage(updateCourse.error, '保存失败，请重试')}</span>
+        )}
+        {updateCourse.isSuccess && !dirty && (
           <span className="inline-flex rounded-full bg-success-100 text-success-700 px-2.5 py-0.5 text-[11px] font-semibold">
             已保存
           </span>
@@ -2200,16 +2261,16 @@ function CourseEditInline({
   const { courseQuery, chaptersQuery } = useCourseEdit(courseId);
   const course = courseQuery.data;
   const chapters = chaptersQuery.data ?? [];
-  const [currentTab, setCurrentTab] = useState<Tab>(tab);
-
-  useEffect(() => {
-    setCurrentTab(tab);
+  const currentTab = tab;
+  const [visited, setVisited] = useState<Tab[]>([tab]);
+  useLayoutEffect(() => {
+    setVisited(tabs => tabs.includes(tab) ? tabs : [...tabs, tab]);
   }, [tab]);
-
-  const handleTabChange = (t: Tab) => {
-    setCurrentTab(t);
-    onTabChange(t);
-  };
+  const editor = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    editor.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [courseId]);
 
   if (!courseId) {
     return null;
@@ -2225,7 +2286,7 @@ function CourseEditInline({
   ];
 
   return (
-    <div className={cn(ADMIN_CARD_CLASS, 'mt-6 overflow-hidden')}>
+    <div ref={editor} role="region" aria-label="编辑课程" tabIndex={-1} className={cn(ADMIN_CARD_CLASS, 'mt-6 overflow-hidden')}>
       <header className="bg-neutral-0 border-b border-neutral-200/80">
         <div className="px-5 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
@@ -2293,7 +2354,7 @@ function CourseEditInline({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => handleTabChange(t.id)}
+                onClick={() => onTabChange(t.id)}
                 className={cn(
                   'py-3 border-b-2 whitespace-nowrap transition-colors',
                   active
@@ -2312,19 +2373,16 @@ function CourseEditInline({
       <div className="px-5 sm:px-6 py-6 pb-10 bg-neutral-50/40">
         {courseQuery.isLoading && currentTab !== 'chapters' ? (
           <div className="p-8 text-center text-sm text-neutral-500">加载课程中…</div>
-        ) : courseQuery.isError ? (
+        ) : courseQuery.isError && !course ? (
           <div className="p-8 text-center text-sm text-danger-700">
             加载失败：{(courseQuery.error as any)?.message ?? '未知错误'}
           </div>
         ) : (
-          <>
-            {currentTab === 'info' && <InfoTab courseId={courseId} />}
-            {currentTab === 'instructors' && <InstructorsTab courseId={courseId} />}
-            {currentTab === 'chapters' && <ChaptersTab courseId={courseId} />}
-            {currentTab === 'practices' && <PracticesTab courseId={courseId} />}
-            {currentTab === 'pricing' && <PricingTab courseId={courseId} />}
-            {currentTab === 'publish' && <PublishTab courseId={courseId} />}
-          </>
+          // 首次访问才加载各页签，之后保留组件及其本地草稿。
+          visited.map(key => {
+            const Panel = COURSE_PANELS[key];
+            return <div key={key} hidden={currentTab !== key}><Panel courseId={courseId} /></div>;
+          })
         )}
       </div>
     </div>
@@ -2332,13 +2390,17 @@ function CourseEditInline({
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// 路由层:P2-4d 改 inline — 列表 + 编辑同一组件,
-// 列表点 Edit2 触发本地 editingId state,编辑表单直接渲染在列表上方(跟 Hackathons / Badges 一致),
-// 不再走 ?tab=info&id= URL 跳转。
-// (URL-based 路由兼容性保留:从 URL 直接进入会回退到列表 mode,不显示编辑)
-// ──────────────────────────────────────────────────────────────────────────
+// 列表和编辑区交替显示，列表保持挂载以便返回时恢复焦点。
+const COURSE_PANELS = {
+  info: InfoTab,
+  instructors: InstructorsTab,
+  chapters: ChaptersTab,
+  practices: PracticesTab,
+  pricing: PricingTab,
+  publish: PublishTab,
+};
 
-const VALID_TABS: Tab[] = ['info', 'instructors', 'chapters', 'practices', 'pricing', 'publish'];
+const VALID_TABS = Object.keys(COURSE_PANELS);
 
 export function AdminCoursesPage() {
   const [params, setParams] = useSearchParams();
@@ -2349,39 +2411,70 @@ export function AdminCoursesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTab, setEditingTab] = useState<Tab>('info');
 
-  // 从 URL ?id 进入(老链接) → 自动转 inline;清掉 URL 参数
+  const dirtyForms = useRef(new Set<string>());
+  const origin = useRef<{ button: HTMLButtonElement; y: number } | null>(null);
+  const [discard, setDiscard] = useState<{ id: string | null; tab: Tab } | null>(null);
+
+  useLayoutEffect(() => {
+    if (editingId || !origin.current) return;
+    const { button, y } = origin.current;
+    button.focus({ preventScroll: true });
+    window.scrollTo(0, y);
+    origin.current = null;
+  }, [editingId]);
+
+  // 兼容旧链接。在同一页面切换课程前也要确认未保存的内容。
   useEffect(() => {
-    if (urlCourseId && tab && VALID_TABS.includes(tab)) {
+    if (!urlCourseId || !tab || !VALID_TABS.includes(tab)) return;
+    if (editingId !== urlCourseId && dirtyForms.current.size) {
+      setDiscard({ id: urlCourseId, tab });
+    } else {
       setEditingId(urlCourseId);
       setEditingTab(tab);
-      setParams({}, { replace: true });
     }
-  }, [urlCourseId, tab, setParams]);
-
-  const openEdit = (courseId: string, initialTab: Tab = 'info') => {
-    setEditingId(courseId);
-    setEditingTab(initialTab);
-  };
-  const closeEdit = () => {
-    setEditingId(null);
-  };
+    setParams({}, { replace: true });
+  }, [urlCourseId, tab, editingId, setParams]);
 
   return (
     <div>
-      <CourseListView
-        onEdit={(id) => openEdit(id, 'info')}
-        isEditing={!!editingId}
-      />
+      <div hidden={!!editingId}>
+        <CourseListView
+          onEdit={(id, button) => {
+            origin.current = { button, y: window.scrollY };
+            setEditingId(id);
+            setEditingTab('info');
+          }}
+          isEditing={!!editingId}
+        />
+      </div>
       {editingId && (
-        <CourseEditInline
-          courseId={editingId}
-          tab={editingTab}
-          onTabChange={setEditingTab}
-          onClose={closeEdit}
+        <DirtyForms.Provider value={dirtyForms.current}>
+          <CourseEditInline
+            key={editingId}
+            courseId={editingId}
+            tab={editingTab}
+            onTabChange={setEditingTab}
+            onClose={() => {
+              if (dirtyForms.current.size) setDiscard({ id: null, tab: 'info' });
+              else setEditingId(null);
+            }}
+          />
+        </DirtyForms.Provider>
+      )}
+      {discard && (
+        <ConfirmDialog
+          open
+          title="放弃未保存的修改？"
+          description="当前课程还有未保存的修改，离开后将丢失。"
+          confirmText="放弃修改"
+          cancelText="继续编辑"
+          onClose={() => setDiscard(null)}
+          onConfirm={() => {
+            setEditingId(discard.id);
+            setEditingTab(discard.tab);
+          }}
         />
       )}
     </div>
   );
 }
-
-

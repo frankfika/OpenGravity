@@ -1,5 +1,6 @@
+import './styles/gravity.css';
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, Outlet, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Outlet, Navigate, ScrollRestoration, type RouteObject } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthGuard } from './lib/auth/AuthProvider';
 import { AiCourseCapabilityGuard } from './features/ai-courses/aiCourseCapability';
@@ -15,6 +16,10 @@ import { AiCourseCapabilityGuard } from './features/ai-courses/aiCourseCapabilit
 //   - search, design-system, not-found, bindings, verify-certificate, enterprise
 // ──────────────────────────────────────────────────────────────────────
 const BindingsPage = lazy(() => import('./features/auth/BindingsPage').then(m => ({ default: m.BindingsPage })));
+const TopicsPage = lazy(() => import('./features/topics/TopicsPage'));
+const DiscoveryArticlePage = lazy(() => import('./features/home/DiscoveryArticlePage'));
+const EventAdminPage = lazy(() => import('./features/admin/DiscoverySettings').then(m => ({default:m.EventAdminPage})));
+const DiscoveryPage = lazy(() => import('./features/home/DiscoveryPage').then(m => ({ default: m.DiscoveryPage })));
 const HomePage = lazy(() => import('./features/home/HomePage').then(m => ({ default: m.HomePage })));
 const LoginPage = lazy(() => import('./features/auth/LoginPage').then(m => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import('./features/auth/RegisterPage').then(m => ({ default: m.RegisterPage })));
@@ -96,12 +101,15 @@ function PublicSuspense({ children }: { children: React.ReactNode }) {
   );
 }
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   {
     path: '/',
     element: <Layout><Outlet /></Layout>,
     children: [
       { index: true, element: <PublicSuspense><HomePage /></PublicSuspense> },
+      { path: 'labs/topics/:key?', element: <PublicSuspense><TopicsPage /></PublicSuspense> },
+      { path: 'discover/:kind/:articleId', element: <PublicSuspense><DiscoveryArticlePage /></PublicSuspense> },
+      { path: 'discover/:kind', element: <PublicSuspense><DiscoveryPage /></PublicSuspense> },
       { path: 'courses', element: <PublicSuspense><CourseListPage /></PublicSuspense> },
       { path: 'courses/:id', element: <PublicSuspense><CourseDetailPage /></PublicSuspense> },
       { path: 'degrees', element: <PublicSuspense><DegreeListPage /></PublicSuspense> },
@@ -117,6 +125,14 @@ export const router = createBrowserRouter([
       { path: 'ai-courses', element: <AuthGuard><AiCourseCapabilityGuard><PublicSuspense><AiCourseHubPage /></PublicSuspense></AiCourseCapabilityGuard></AuthGuard> },
       { path: 'ai-courses/new', element: <AuthGuard><AiCourseCapabilityGuard><PublicSuspense><CreateAiCoursePage /></PublicSuspense></AiCourseCapabilityGuard></AuthGuard> },
       { path: 'ai-courses/:projectId/plan', element: <AuthGuard><AiCourseCapabilityGuard><PublicSuspense><AiCoursePlanPage /></PublicSuspense></AiCourseCapabilityGuard></AuthGuard> },
+      { path: 'dashboard', element: <AuthGuard><PublicSuspense><MyLearningHomePage /></PublicSuspense></AuthGuard> },
+      { path: 'dashboard/settings/bindings', element: <AuthGuard><PublicSuspense><BindingsPage /></PublicSuspense></AuthGuard> },
+      { path: 'dashboard/settings/ai', element: <AuthGuard><PublicSuspense><AiSettingsPage /></PublicSuspense></AuthGuard> },
+      { path: 'dashboard/notifications', element: <AuthGuard><PublicSuspense><NotificationsPage /></PublicSuspense></AuthGuard> },
+      { path: 'dashboard/orders', element: <AuthGuard><PublicSuspense><OrdersPage /></PublicSuspense></AuthGuard> },
+      { path: 'dashboard/orders/:id', element: <AuthGuard><PublicSuspense><OrderDetailPage /></PublicSuspense></AuthGuard> },
+      { path: 'dashboard/certificates', element: <AuthGuard><PublicSuspense><CertificatesPage /></PublicSuspense></AuthGuard> },
+      { path: 'dashboard/certificates/:id', element: <AuthGuard><PublicSuspense><CertificateDetailPage /></PublicSuspense></AuthGuard> },
       { path: 'profile', element: <AuthGuard><PublicSuspense><ProfilePage /></PublicSuspense></AuthGuard> },
       {
         path: 'admin',
@@ -143,6 +159,7 @@ export const router = createBrowserRouter([
           { path: 'audit-logs', element: <Navigate to="/admin/audit" replace /> },
           { path: 'cms', element: <Navigate to="/admin/settings" replace /> },
           { path: 'ai', element: <PublicSuspense><AdminAiPage /></PublicSuspense> },
+          { path: 'events', element: <PublicSuspense><EventAdminPage /></PublicSuspense> },
           { path: 'settings', element: <PublicSuspense><AdminSettingsPage /></PublicSuspense> },
         ],
       },
@@ -168,34 +185,23 @@ export const router = createBrowserRouter([
   { path: '/privacy', element: <PublicSuspense><PrivacyPage /></PublicSuspense> },
   { path: '/cookies', element: <PublicSuspense><CookiesPage /></PublicSuspense> },
   { path: '/refund', element: <PublicSuspense><RefundPage /></PublicSuspense> },
-  { path: '/dashboard/settings/bindings', element: <AuthGuard><PublicSuspense><BindingsPage /></PublicSuspense></AuthGuard> },
-  { path: '/dashboard/settings/ai', element: <AuthGuard><PublicSuspense><AiSettingsPage /></PublicSuspense></AuthGuard> },
   { path: '/ai-courses/:projectId/learn', element: <AuthGuard><AiCourseCapabilityGuard><PublicSuspense><PersonalLearningPage /></PublicSuspense></AiCourseCapabilityGuard></AuthGuard> },
   { path: '/ai-courses/:projectId/learn/:lessonId', element: <AuthGuard><AiCourseCapabilityGuard><PublicSuspense><PersonalLearningPage /></PublicSuspense></AiCourseCapabilityGuard></AuthGuard> },
-  { path: '/dashboard/notifications', element: <AuthGuard><PublicSuspense><NotificationsPage /></PublicSuspense></AuthGuard> },
-  // P1-8: 订单 / 证书(用 dashboard 自身 layout, 不嵌到 /dashboard/children 树里,
-  // 这样 OrdersPage / CertificatesPage 自己的 padding/max-w 跟 Layout 独立,
-  // 跟 notifications 保持一致风格)
-  { path: '/dashboard/orders', element: <AuthGuard><PublicSuspense><OrdersPage /></PublicSuspense></AuthGuard> },
-  { path: '/dashboard/orders/:id', element: <AuthGuard><PublicSuspense><OrderDetailPage /></PublicSuspense></AuthGuard> },
-  { path: '/dashboard/certificates', element: <AuthGuard><PublicSuspense><CertificatesPage /></PublicSuspense></AuthGuard> },
-  { path: '/dashboard/certificates/:id', element: <AuthGuard><PublicSuspense><CertificateDetailPage /></PublicSuspense></AuthGuard> },
   // P1-8: 公开证书验证(匿名可访问, 不走 ProtectedRoute)
   { path: '/verify/:serial', element: <PublicSuspense><VerifyCertificatePage /></PublicSuspense> },
-  // P0-6: dashboard 顶层路由 (不嵌在 / Layout 下, full-screen 体验, 自带 DashboardLayout)
+  // 只有学习播放器使用沉浸式布局。
   {
-    path: '/dashboard',
+    path: '/dashboard/learning',
     element: (
       <AuthGuard>
         <PublicSuspense><DashboardLayout /></PublicSuspense>
       </AuthGuard>
     ),
     children: [
-      { index: true, element: <PublicSuspense><MyLearningHomePage /></PublicSuspense> },
-      { path: 'learning', element: <PublicSuspense><LegacyLearningRedirect /></PublicSuspense> },
-      { path: 'learning/:courseId/lessons/:lessonId', element: <PublicSuspense><PlatformLearningPage /></PublicSuspense> },
-      { path: 'learning/:courseId/:lessonId', element: <PublicSuspense><LegacyLearningRedirect /></PublicSuspense> },
-      { path: 'learning/:courseId', element: <PublicSuspense><LegacyLearningRedirect /></PublicSuspense> },
+      { index: true, element: <PublicSuspense><LegacyLearningRedirect /></PublicSuspense> },
+      { path: ':courseId/lessons/:lessonId', element: <PublicSuspense><PlatformLearningPage /></PublicSuspense> },
+      { path: ':courseId/:lessonId', element: <PublicSuspense><LegacyLearningRedirect /></PublicSuspense> },
+      { path: ':courseId', element: <PublicSuspense><LegacyLearningRedirect /></PublicSuspense> },
     ],
   },
   // P0-4 设计系统演示页 — 仅 dev 模式可访问
@@ -221,4 +227,9 @@ export const router = createBrowserRouter([
       ]
     : []),
   { path: '*', element: <PublicSuspense><NotFoundPage /></PublicSuspense> },
-]);
+];
+
+export const router = createBrowserRouter([{
+  element: <><ScrollRestoration /><Outlet /></>,
+  children: routes,
+}]);

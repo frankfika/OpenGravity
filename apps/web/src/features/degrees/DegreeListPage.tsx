@@ -1,3 +1,4 @@
+import { markdownSummary } from '../../lib/markdownSummary';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -76,14 +77,14 @@ export function DegreeListPage() {
 
   return (
     <div className="bg-neutral-50 text-neutral-900 min-h-screen">
-      <Seo title={`${headline} — SecondPlanet`} description={sub} path="/degrees" />
+      <Seo title={headline} description={sub} path="/degrees" />
 
       {/* 温暖浅色页头 + 轻量锚点胶囊条 */}
-      <section className="border-b border-neutral-200/80 bg-neutral-0">
+      <section className="og-band">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-7 pb-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">
+              <h1 className="og-title og-star">
                 {headline}
               </h1>
               <p className="mt-1.5 text-sm sm:text-base text-neutral-600 max-w-2xl leading-relaxed">
@@ -231,7 +232,7 @@ export function DegreeListPage() {
                         </h2>
                       </Link>
                       <p className="mt-1.5 text-sm text-neutral-600 leading-relaxed max-w-3xl">
-                        {degree.description}
+                        {markdownSummary(degree.description ?? '')}
                       </p>
 
                       {/* 适合人群 + 路线体量指标 */}
@@ -268,7 +269,7 @@ export function DegreeListPage() {
                     <div className="shrink-0">
                       <Link
                         to={`/degrees/${degree.id}`}
-                        className="inline-flex w-full md:w-auto h-10 items-center justify-center gap-1.5 rounded-full bg-neutral-900 text-neutral-0 px-5 text-xs sm:text-sm font-semibold hover:bg-neutral-800 transition-colors"
+                        className="inline-flex w-full md:w-auto h-10 items-center justify-center gap-1.5 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-5 text-xs sm:text-sm font-semibold hover:bg-brand-900 transition-colors"
                       >
                         <span>{isDegreeEnrolled ? '继续路径' : '查看完整路径'}</span>
                         <ArrowRight className="w-3.5 h-3.5" />

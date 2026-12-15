@@ -14,7 +14,8 @@ import { Drawer } from '../../../components/ui/Drawer';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { useApiMutation } from '../../../hooks/useApiMutation';
 import { useToast } from '../../../components/auth/Toast';
-import { extractBlobErrorMessage } from '../../../lib/apiError';
+import { CsvDownload } from './CsvDownload';
+import { registrationContactKind } from '@secondplanet/shared-types';
 import {
   AdminPanel,
   ADMIN_INPUT_CLASS,
@@ -37,25 +38,6 @@ const STATUS_FILTER_OPTIONS: Array<{ value: '' | RegistrationStatusFilter; label
   { value: 'cancelled', label: '已取消' },
 ];
 
-/** 文件名非法字符: / \ : * ? " < > | 以及控制字符 */
-const ILLEGAL_FILENAME_CHARS = /[\\/:*?"<>|\u0000-\u001f]/g;
-
-/** 活动标题 → 文件名安全片段(非法字符替换成下划线, 空白压成一个空格) */
-function toFileNameSegment(input: string): string {
-  return input
-    .replace(ILLEGAL_FILENAME_CHARS, '_')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/^[_\s]+/, '')
-    .replace(/[_\s]+$/, '');
-}
-
-function todayStamp(): string {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
 export function RegistrationsPanel({ hackathonId, title }: { hackathonId: string; title?: string }) {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -63,8 +45,7 @@ export function RegistrationsPanel({ hackathonId, title }: { hackathonId: string
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AdminRegistration | null>(null);
   const [pendingCancel, setPendingCancel] = useState<AdminRegistration | null>(null);
-  const [exporting, setExporting] = useState(false);
-  const { showToast } = useToast();
+
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-hackathon-registrations', hackathonId, search, statusFilter, page],
@@ -109,42 +90,11 @@ export function RegistrationsPanel({ hackathonId, title }: { hackathonId: string
     setPage(1);
   };
 
-  // 导出跟随当前筛选（原先永远全量，管理员筛完再导出得自己再筛一遍）
-  async function handleExport() {
-    setExporting(true);
-    try {
-      const blob = await adminHackathonsApi.exportRegistrationsCsv(hackathonId, {
-        ...(search ? { search } : {}),
-        ...(statusFilter ? { status: statusFilter } : {}),
-      });
-      if (!blob || blob.size === 0) {
-        showToast('导出内容为空，请放宽筛选条件后重试', 'error');
-        return;
-      }
-      // 原生 Blob 下载: 不引入 xlsx / papaparse 之类的额外依赖
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objectUrl;
-      link.download = `黑客松报名名单-${toFileNameSegment(title ?? '') || '黑客松'}-${todayStamp()}.csv`;
-      link.rel = 'noopener';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-      showToast('报名名单已导出', 'success');
-    } catch (err) {
-      // blob 响应里的后端 message 读不到，统一走 blob 专用错误文案（区分无权限/超时/服务异常）
-      showToast(await extractBlobErrorMessage(err, '导出失败，请重试'), 'error');
-    } finally {
-      setExporting(false);
-    }
-  }
-
   return (
     <AdminPanel title={`报名名单 (共 ${total} 条)`}>
-      <div className="flex flex-col lg:flex-row gap-3 mb-5">
-        <form className="flex flex-1 gap-2" onSubmit={(event) => { event.preventDefault(); applySearch(searchInput.trim()); }}>
-          <input aria-label="搜索报名人" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="搜索姓名、邮箱或报名昵称" className={ADMIN_INPUT_CLASS} />
+      <div className="grid gap-3 mb-3 xl:grid-cols-[minmax(0,1fr)_14rem_auto]">
+        <form className="flex min-w-0 gap-2" onSubmit={(event) => { event.preventDefault(); applySearch(searchInput.trim()); }}>
+          <input aria-label="搜索报名人" maxLength={200} value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="姓名、邮箱、联系方式或表单答案" className={ADMIN_INPUT_CLASS} />
           <button type="submit" className={ADMIN_OUTLINE_BUTTON_CLASS}><Search className="w-4 h-4" /> 搜索</button>
         </form>
         <select
@@ -160,9 +110,15 @@ export function RegistrationsPanel({ hackathonId, title }: { hackathonId: string
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </select>
-        <button type="button" onClick={handleExport} disabled={exporting} className={`${ADMIN_OUTLINE_BUTTON_CLASS} disabled:opacity-40`}>
-          <Download className="w-4 h-4" /> {exporting ? '导出中…' : '按当前筛选导出 CSV'}
-        </button>
+        <CsvDownload title={title} kind="报名名单" disabled={searchInput.trim() !== search || !total || isError}
+          load={() => adminHackathonsApi.exportRegistrationsCsv(hackathonId, {
+            ...(search ? { search } : {}), ...(statusFilter ? { status: statusFilter } : {}),
+          })} />
+      </div>
+      <div className="mb-4 flex items-center gap-3 text-xs text-neutral-600">
+        <span aria-live="polite">{isLoading ? '正在获取匹配记录…' : isError ? '加载失败，请重试后再导出' : searchInput.trim() !== search ? '关键词已修改，请先搜索再导出' : `导出全部匹配记录（共 ${total} 条），含报名表答案与邀请人`}</span>
+        {(searchInput || search || statusFilter) && <button type="button" className="text-brand-700 underline"
+          onClick={() => { setSearchInput(''); applySearch(''); setStatusFilter(''); }}>重置筛选</button>}
       </div>
 
       {summaryError && <div role="alert" className="mb-4 text-xs text-danger-700">报名统计加载失败 <button type="button" onClick={() => refetchSummary()} className="underline">重试统计</button></div>}
@@ -182,7 +138,7 @@ export function RegistrationsPanel({ hackathonId, title }: { hackathonId: string
           </div>
           {items.map((registration) => (
             <div key={registration.id} className="min-w-[820px] grid grid-cols-12 gap-3 px-4 py-3.5 border-b border-neutral-100 last:border-b-0 items-center text-sm hover:bg-neutral-50/70 transition-colors">
-              <div className="col-span-3 min-w-0"><div className="font-semibold text-neutral-900 truncate">{registration.user?.name || '未命名用户'}</div><div className="text-xs text-neutral-500 truncate">{registration.user?.email || registration.userId}</div></div>
+              <div className="col-span-3 min-w-0"><div className="font-semibold text-neutral-900 truncate">{registration.user?.name || '未命名用户'}</div><div className="text-xs text-neutral-500 truncate">{registration.user?.email || registration.userId}</div><RegistrationContact registration={registration} /></div>
               <div className="col-span-2 text-xs text-neutral-600 truncate">{registration.invitedBy?.name || registration.invitedBy?.id || <span className="text-neutral-500">{registration.invitedBy === null ? '直接报名' : '来源待确认'}</span>}</div>
               <div className="col-span-2 text-xs text-neutral-600 tabular-nums">{new Date(registration.registeredAt).toLocaleString('zh-CN')}</div>
               <div className="col-span-2"><RegistrationStatusBadge status={registration.status} /></div>
@@ -242,6 +198,15 @@ export function RegistrationsPanel({ hackathonId, title }: { hackathonId: string
       />
     </AdminPanel>
   );
+}
+
+function RegistrationContact({ registration }: { registration: AdminRegistration }) {
+  const fields = snapshotFields(registration.formSnapshot);
+  const answers = new Map(answerEntries(registration.answers));
+  const contact = fields.find(field => registrationContactKind(field) && answers.get(field.id));
+  if (!contact) return null;
+  const text = `${contact.label} · ${formatAnswer(answers.get(contact.id))}`;
+  return <div className="mt-1 truncate text-xs text-neutral-700" title={text}>{text}</div>;
 }
 
 function RegistrationStatusBadge({ status }: { status?: string | null }) {

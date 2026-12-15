@@ -1,5 +1,6 @@
+import { DocumentTextArea } from '../../components/DocumentTextArea';
 /**
- * AdminSettingsPage — CMS 统一管理 (13 tab)
+ * AdminSettingsPage — CMS 统一管理 (14 tab)
  *
  * 设计契约: review/cms-design.md §4
  * 风格: 跟 AdminBadgesPage / AdminCoursesPage 一致 — brutalist 黑色边框 + uppercase tracking
@@ -10,6 +11,8 @@
  *   - 9 个 ListCrudTab saveEdit / createRow / removeRow / toggleActive 改 useApiMutation
  *   - ListCrudTab 删除用 ConfirmDialog 二次确认
  */
+import { DISCOVERY_KEY, discoveryList } from '@secondplanet/shared-types';
+import { DiscoverySettings, useAdminSiteSettings } from './DiscoverySettings';
 import { useState, useEffect, useId } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -127,10 +130,11 @@ function toInputValue(value: unknown): string | number {
 }
 
 // =============================================================
-// 13 个 tab 的定义
+// 14 个 tab 的定义
 // =============================================================
 type TabKey =
   | 'global'
+  | 'discovery'
   | 'page'
   | 'enums'
   | 'industries'
@@ -153,6 +157,7 @@ interface TabDef {
 
 const TABS: TabDef[] = [
   { key: 'global', label: '全局设置', shortLabel: 'Global', icon: SettingsIcon },
+  { key: 'discovery', label: '首页与发现', shortLabel: 'Home', icon: Compass },
   { key: 'page', label: '页面文案', shortLabel: 'Page', icon: FileText },
   { key: 'enums', label: '枚举', shortLabel: 'Enums', icon: Tags },
   { key: 'industries', label: '行业', shortLabel: 'Ind', icon: Building2 },
@@ -168,7 +173,7 @@ const TABS: TabDef[] = [
 ];
 
 // =============================================================
-// 头部(13 tab 横向 / 移动折叠)
+// 头部(14 tab 横向 / 移动折叠)
 // =============================================================
 function PageHeader({ activeTab, onChange }: { activeTab: TabKey; onChange: (k: TabKey) => void }) {
   return (
@@ -216,15 +221,7 @@ function PageHeader({ activeTab, onChange }: { activeTab: TabKey; onChange: (k: 
 function GlobalSettingsTab() {
   const { showToast } = useToast();
   const queryClient = useQueryClient();
-  // 拉 admin 列表(返 SiteSetting[] 形状)
-  const { data: siteList, isLoading: siteLoading } = useQuery({
-    queryKey: ['cms-admin', 'site-settings-list'],
-    queryFn: async () => {
-      const { data } = await api.get<SettingRow[] | { data: SettingRow[] }>('/api/v1/admin/cms/site-settings');
-      return unwrapList(data);
-    },
-    retry: 0,
-  });
+  const { data: siteList, isLoading: siteLoading } = useAdminSiteSettings();
   // 拉 admin app_settings 列表
   const { data: appList, isLoading: appLoading } = useQuery({
     queryKey: ['cms-admin', 'app-settings-list'],
@@ -251,6 +248,8 @@ function GlobalSettingsTab() {
       const out: Record<string, unknown> = {};
       const keys: string[] = [];
       for (const row of siteList) {
+        // A dedicated editor owns valid discovery data. Keep malformed legacy JSON repairable.
+        if (row.key === DISCOVERY_KEY && discoveryList.safeParse(row.value).success) continue;
         out[row.key] = row.value;
         keys.push(row.key);
       }
@@ -425,7 +424,7 @@ function GlobalSettingsTab() {
           type="button"
           onClick={handleSaveDraft}
           disabled={savingDraft}
-          className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-2 text-xs font-semibold text-neutral-0 hover:bg-neutral-800 transition-colors disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-full bg-brand-700 px-4 py-2 text-xs font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors disabled:opacity-50"
         >
           <Save className="w-3.5 h-3.5" /> {savingDraft ? '保存中…' : '保存草稿'}
         </button>
@@ -458,7 +457,7 @@ function GlobalSettingsTab() {
                 <button
                   type="button"
                   onClick={addSiteKey}
-                  className="rounded-full p-2 bg-neutral-900 text-neutral-0 hover:bg-neutral-800 transition-colors"
+                  className="rounded-full p-2 bg-brand-700 text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors"
                   title="新增"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -475,10 +474,10 @@ function GlobalSettingsTab() {
                     <label htmlFor={`admin-settings-site-value-${idSafe(k)}`} className="sr-only">
                       站点设置值：{k}
                     </label>
-                    <textarea
+                    <DocumentTextArea
                       id={`admin-settings-site-value-${idSafe(k)}`}
                       value={stringifyValue(siteDraft[k])}
-                      onChange={(e) => updateSiteValue(k, e.target.value)}
+                      onValue={(value) => updateSiteValue(k, value)}
                       rows={2}
                       className={cn(SETTINGS_INPUT_CLASS, 'resize-none')}
                     />
@@ -524,7 +523,7 @@ function GlobalSettingsTab() {
                 <button
                   type="button"
                   onClick={addAppKey}
-                  className="rounded-full p-2 bg-neutral-900 text-neutral-0 hover:bg-neutral-800 transition-colors"
+                  className="rounded-full p-2 bg-brand-700 text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors"
                   title="新增"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -724,10 +723,10 @@ function PageSettingsTab() {
           <label htmlFor={newValueId} className="sr-only">
             新增文案值
           </label>
-          <textarea
+          <DocumentTextArea
             id={newValueId}
             value={newValue}
-            onChange={(event) => setNewValue(event.target.value)}
+            onValue={setNewValue}
             placeholder="文案或合法 JSON 值"
             rows={2}
             className={cn(SETTINGS_INPUT_CLASS, 'resize-none')}
@@ -736,7 +735,7 @@ function PageSettingsTab() {
             type="button"
             onClick={handleCreate}
             disabled={!newKey.trim() || createSetting.isPending}
-            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-neutral-900 px-4 py-2 text-xs font-semibold text-neutral-0 hover:bg-neutral-800 transition-colors disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-brand-700 px-4 py-2 text-xs font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors disabled:opacity-50"
           >
             <Plus className="w-3.5 h-3.5" /> 新增
           </button>
@@ -765,10 +764,10 @@ function PageSettingsTab() {
               >
                 页面文案值：{row.key}
               </label>
-              <textarea
+              <DocumentTextArea
                 id={`admin-settings-page-value-${idSafe(row.page)}-${idSafe(row.key)}`}
                 value={drafts[row.key] ?? ''}
-                onChange={(event) => setDrafts((current) => ({ ...current, [row.key]: event.target.value }))}
+                onValue={(value) => setDrafts((current) => ({ ...current, [row.key]: value }))}
                 rows={2}
                 className={cn(SETTINGS_INPUT_CLASS, 'resize-y')}
               />
@@ -979,7 +978,7 @@ function EnumsTab() {
           <button
             type="button"
             onClick={creating ? cancelCreate : startCreate}
-            className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-2 text-xs font-semibold text-neutral-0 hover:bg-neutral-800 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full bg-brand-700 px-4 py-2 text-xs font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors"
             title="新增 enum value"
           >
             {creating ? <><X className="w-3.5 h-3.5" /> 取消</> : <><Plus className="w-3.5 h-3.5" /> 新增 value</>}
@@ -1378,7 +1377,7 @@ function ListCrudTab({ resource, displayName, fields, primaryKey = 'id' }: ListC
           type="button"
           onClick={creating ? cancelCreate : beginCreate}
           disabled={createMutation.isPending}
-          className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-4 py-2 text-xs font-semibold text-neutral-0 hover:bg-neutral-800 disabled:opacity-50 transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-full bg-brand-700 px-4 py-2 text-xs font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 disabled:opacity-50 transition-colors"
         >
           {creating ? <><X className="w-3.5 h-3.5" /> 取消</> : <><Plus className="w-3.5 h-3.5" /> 新增</>}
         </button>
@@ -1579,10 +1578,10 @@ function renderFormField(
         <label htmlFor={id} className="sr-only">
           {field.label}
         </label>
-        <textarea
+        <DocumentTextArea
           id={id}
-          value={toInputValue(v)}
-          onChange={(e) => setVal(e.target.value)}
+          value={String(toInputValue(v))}
+          onValue={setVal}
           rows={2}
           className={cn(INLINE_INPUT_CLASS, 'w-full font-mono resize-none min-w-[160px]')}
         />
@@ -1664,6 +1663,7 @@ export function AdminSettingsPage() {
       <PageHeader activeTab={activeTab} onChange={setActiveTab} />
       <div className="mt-6">
         {activeTab === 'global' && <GlobalSettingsTab />}
+        {activeTab === 'discovery' && <DiscoverySettings />}
         {activeTab === 'page' && <PageSettingsTab />}
         {activeTab === 'enums' && <EnumsTab />}
         {activeTab === 'industries' && (

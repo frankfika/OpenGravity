@@ -375,7 +375,7 @@ export function AdminAiPage() {
 
         <div className="mt-5 flex flex-wrap gap-2">
           <button type="submit" disabled={saveMutation.isPending}
-            className="rounded-full bg-neutral-900 px-5 py-2.5 text-xs sm:text-sm font-semibold text-neutral-0 hover:bg-neutral-800 transition-colors disabled:opacity-50">
+            className="rounded-full bg-brand-700 px-5 py-2.5 text-xs sm:text-sm font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors disabled:opacity-50">
             {saveMutation.isPending ? '保存中…' : editingProvider ? '保存修改' : '加密保存'}
           </button>
           {editingProvider && (
@@ -548,7 +548,7 @@ function RuntimeControlTab({
             if (personalDisabled && !confirm('确认临时关闭 AI 个人课程?学员侧最迟 30–60s 生效,进行中的生成会 503 失败。')) return;
             personalMutation.mutate();
           }}
-          className="rounded-full bg-neutral-900 px-5 py-2 text-xs font-semibold text-neutral-0 hover:bg-neutral-800 transition-colors disabled:opacity-50"
+          className="rounded-full bg-brand-700 px-5 py-2 text-xs font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors disabled:opacity-50"
           data-testid="runtime-personal-submit"
         >
           保存
@@ -584,7 +584,7 @@ function RuntimeControlTab({
               return;
             budgetMutation.mutate();
           }}
-          className="rounded-full bg-neutral-900 px-5 py-2 text-xs font-semibold text-neutral-0 hover:bg-neutral-800 transition-colors disabled:opacity-50"
+          className="rounded-full bg-brand-700 px-5 py-2 text-xs font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors disabled:opacity-50"
           data-testid="runtime-budget-submit"
         >
           {query.data.platformProviderBudgetDisabled ? '恢复平台 Provider 预算' : '临时关闭平台 Provider 预算'}
@@ -876,7 +876,7 @@ function AlertsTab() {
         onClick={() => evaluateMutation.mutate()}
         disabled={evaluateMutation.isPending}
         data-testid="alerts-evaluate"
-        className="rounded-full bg-neutral-900 px-5 py-2 text-xs font-semibold text-neutral-0 hover:bg-neutral-800 transition-colors disabled:opacity-50"
+        className="rounded-full bg-brand-700 px-5 py-2 text-xs font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors disabled:opacity-50"
       >
         {evaluateMutation.isPending ? '评估中…' : '评估告警'}
       </button>

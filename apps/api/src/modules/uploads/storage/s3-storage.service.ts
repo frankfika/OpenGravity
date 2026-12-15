@@ -69,6 +69,8 @@ export class S3StorageService extends StorageProvider implements OnModuleInit {
     this.client = new S3Client({
       region: 'us-east-1', // MinIO 不要求, 但 SDK 必填
       endpoint: this.endpoint,
+      // 签名时请求体还在浏览器，不能让 SDK 把空文件的 CRC32 写进上传 URL。
+      requestChecksumCalculation: 'WHEN_REQUIRED',
       forcePathStyle: true, // MinIO 用 path-style
       credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
     });

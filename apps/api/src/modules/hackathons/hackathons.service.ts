@@ -26,6 +26,7 @@ import {
   HackathonFormFieldDto,
   UploadedFileMetaDto,
   ListRegistrationsDto,
+  ListSubmissionsDto,
   CreateHackathonInvitationDto,
 } from './hackathons.dto';
 import { HackathonStatus, SubmissionStatus, UserRole } from '@prisma/client';
@@ -47,6 +48,24 @@ const REGISTRATION_STATUS_LABELS: Record<string, string> = {
   checked_in: '已签到',
   cancelled: '已取消',
 };
+
+const SUBMISSION_LABELS: Record<SubmissionStatus, string> = {
+  draft: '草稿', submitted: '已提交', under_review: '评审中',
+  shortlisted: '入围', winner: '获奖', rejected: '未通过',
+};
+
+function csvDocument(header: string[], rows: unknown[][]): string {
+  const escape = (cell: unknown) => {
+    const value = String(cell ?? '');
+    const safe = /^(?:[\t\r\n]|\s*[=+@-])/.test(value) ? `'${value}` : value;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+  return '\uFEFF' + [header, ...rows].map(row => row.map(escape).join(',')).join('\r\n');
+}
+
+const submissionOrder: Prisma.SubmissionOrderByWithRelationInput[] = [
+  { status: 'asc' }, { createdAt: 'desc' }, { id: 'asc' },
+];
 
 /**
  * 报名表兜底配置：主办方没设置报名问题时使用。
@@ -197,6 +216,7 @@ export class HackathonsService {
 
   async findAll(params: {
     status?: HackathonStatus;
+    adminPage?: number;
     search?: string;
     userId?: string;
     /** 仅管理员可传 true：连同已下架 / 已取消的活动一起返回（后台列表用） */
@@ -234,9 +254,9 @@ export class HackathonsService {
             }
           : undefined,
       },
-      orderBy: { startDate: 'desc' },
-      // P1-7 防御: 默认 50, max 100, 防 DoS (admin 后台 list 拉全表 OOM)
-      take: 100,
+      orderBy: [{ startDate: 'desc' }, { id: 'asc' }],
+      skip: params.includeUnpublished && params.adminPage ? (params.adminPage - 1) * 20 : undefined,
+      take: params.includeUnpublished && params.adminPage ? 21 : 100,
     });
 
     const now = new Date();
@@ -566,7 +586,9 @@ export class HackathonsService {
     // 报名即通过: 黑客松报名不需要人工审核, 报名后直接进入「提交作品」阶段。
     // 内容变化才重置审核状态; 取消后重报同样直接通过。
     const data = {
-      status: 'registered' as const,
+      // Editing answers should not erase a check-in or count as a new registration.
+      status: existing?.status === 'checked_in' ? 'checked_in' as const : 'registered' as const,
+      ...(existing?.status === 'cancelled' ? { lastRejoinedAt: new Date(), checkedInAt: null } : {}),
       answers: answers as Prisma.InputJsonValue,
       formSnapshot: snapshot,
       ...(changed
@@ -782,11 +804,7 @@ export class HackathonsService {
     });
   }
 
-  async listRegistrations(hackathonId: string, query: ListRegistrationsDto) {
-    await this.ensureExists(hackathonId);
-    const page = query.page ?? 1;
-    const limit = Math.min(100, query.limit ?? 20);
-
+  private async registrationWhere(hackathonId: string, query: ListRegistrationsDto) {
     // answers JSON 搜索:Prisma 的 string_contains 不带 path 时在 MySQL 上
     // 静默匹配不到任何行(生产实测:搜报名昵称/赛道值 total=0),而字段 id 由
     // 各活动的表单配置动态决定、无法枚举 path —— 改用 JSON 文本 LIKE 先取
@@ -821,11 +839,20 @@ export class HackathonsService {
           }
         : {}),
     };
+    return where;
+  }
+
+  async listRegistrations(hackathonId: string, query: ListRegistrationsDto) {
+    await this.ensureExists(hackathonId);
+    const page = query.page ?? 1;
+    const limit = Math.min(100, query.limit ?? 20);
+
+    const where = await this.registrationWhere(hackathonId, query);
     const [items, total] = await Promise.all([
       this.prisma.hackathonRegistration.findMany({
         where,
         include: { user: { select: { id: true, name: true, email: true } } },
-        orderBy: { registeredAt: 'desc' },
+        orderBy: [{ registeredAt: 'desc' }, { id: 'asc' }],
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -878,8 +905,9 @@ export class HackathonsService {
     return { total, active, cancelled };
   }
 
-  async getAnnouncements(hackathonId: string) {
-    await this.ensureExists(hackathonId);
+  async getAnnouncements(hackathonId: string, isAdmin = false) {
+    const event = await this.ensureExists(hackathonId);
+    if (!event.published && !isAdmin) throw new NotFoundException('赛事不存在');
     return this.prisma.announcement.findMany({
       where: { hackathonId },
       orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
@@ -909,6 +937,23 @@ export class HackathonsService {
       details: { hackathonId, title: announcement.title },
     });
 
+    return announcement;
+  }
+
+  async updateAnnouncement(hackathonId: string, id: string, dto: CreateAnnouncementDto, userId: string) {
+    const announcement = await this.prisma.announcement.update({
+      where: { id, hackathonId },
+      data: { title: dto.title, content: dto.content, isPinned: dto.isPinned },
+    }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundException('该赛事没有此公告');
+      }
+      throw error;
+    });
+    await this.auditLog.log({
+      userId, action: 'HACKATHON_ANNOUNCEMENT_UPDATE', entity: 'announcement',
+      entityId: id, details: { hackathonId, title: announcement.title },
+    });
     return announcement;
   }
 
@@ -1042,6 +1087,54 @@ export class HackathonsService {
       throw error;
     });
     return this.serializeSubmissionScore(updated);
+  }
+
+  private submissionWhere(hackathonId: string, query: ListSubmissionsDto): Prisma.SubmissionWhereInput {
+    const search = query.search?.trim();
+    const match = search && { contains: search.replace(/[\\%_]/g, char => '\\' + char) };
+    return {
+      hackathonId, deletedAt: null,
+      ...(query.status && { status: query.status }),
+      ...(match && { OR: [{ title: match }, { user: { name: match } }, { user: { email: match } }] }),
+    };
+  }
+
+  async listSubmissions(hackathonId: string, query: ListSubmissionsDto) {
+    await this.ensureExists(hackathonId);
+    const { page = 1, limit = 20 } = query;
+    const where = this.submissionWhere(hackathonId, query);
+    const [rows, total] = await Promise.all([
+      this.prisma.submission.findMany({
+        where, orderBy: submissionOrder, skip: (page - 1) * limit, take: limit,
+        include: {
+          user: { select: { ...this.userSelect, email: true } },
+          scoredBy: { select: this.userSelect },
+        },
+      }),
+      this.prisma.submission.count({ where }),
+    ]);
+    return { items: rows.map(row => this.serializeSubmissionScore(row)), total, page, limit };
+  }
+
+  async exportSubmissionsCsv(hackathonId: string, query: ListSubmissionsDto) {
+    await this.ensureExists(hackathonId);
+    const rows = await this.prisma.submission.findMany({
+      where: this.submissionWhere(hackathonId, query), orderBy: submissionOrder,
+      select: {
+        id: true, title: true, user: { select: { name: true, email: true } },
+        status: true, score: true, feedback: true, scoredBy: { select: { name: true } },
+        demoUrl: true, repoUrl: true, videoUrl: true, materialsUrl: true, submittedAt: true,
+      },
+    });
+    return csvDocument(
+      ['作品ID', '作品名称', '作者', '邮箱', '状态', '评分', '评语', '评审人',
+        '演示地址', '代码仓库', '演示视频', '材料链接', '提交时间（北京时间）'],
+      rows.map(row => [
+        row.id, row.title, row.user?.name, row.user?.email, SUBMISSION_LABELS[row.status],
+        row.score, row.feedback, row.scoredBy?.name, row.demoUrl, row.repoUrl, row.videoUrl,
+        row.materialsUrl, row.submittedAt?.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
+      ]),
+    );
   }
 
   async getAllSubmissions(hackathonId: string) {
@@ -1266,8 +1359,10 @@ export class HackathonsService {
       if (!field.id.trim() || !field.label.trim()) {
         throw new BadRequestException('报名表字段 id 和 label 不能为空');
       }
-      if ((field.type === 'select' || field.type === 'multiselect') && !field.options?.length) {
-        throw new BadRequestException(`${field.label} 必须配置选项`);
+      if (field.type === 'select' || field.type === 'multiselect') {
+        const options = field.options?.map(option => option.trim());
+        if (!options?.length || options.includes('')) throw new BadRequestException(`${field.label} 必须配置非空选项`);
+        if (new Set(options).size !== options.length) throw new BadRequestException(`${field.label} 选项不能重复`);
       }
     }
   }
@@ -2059,28 +2154,36 @@ export class HackathonsService {
             registrationFields: true,
             eventFormat: true,
             submissionConfig: true,
+            submissionDeadline: true,
+            submissions: { where: { userId, deletedAt: null }, select: { status: true } },
           },
         },
       },
     });
 
     const now = new Date();
-    return registrations.map((registration) => ({
-      id: registration.id,
-      hackathonId: registration.hackathonId,
-      status: registration.status,
-      registeredAt: registration.registeredAt,
-      checkedInAt: registration.checkedInAt,
-      answers: registration.answers,
-      formSnapshot: registration.formSnapshot,
-      reviewStatus: registration.reviewStatus,
-      reviewNote: registration.reviewNote,
-      reviewedAt: registration.reviewedAt,
-      hackathon: {
-        ...registration.hackathon,
-        status: this.effectiveStatus(registration.hackathon, now),
-      },
-    }));
+    return registrations.map((registration) => {
+      const { submissions, ...event } = registration.hackathon;
+      const submissionState = submissions.some(item => item.status !== 'draft')
+        ? 'submitted' : submissions.length ? 'draft' : 'none';
+      return {
+        submissionState,
+        id: registration.id,
+        hackathonId: registration.hackathonId,
+        status: registration.status,
+        registeredAt: registration.registeredAt,
+        checkedInAt: registration.checkedInAt,
+        answers: registration.answers,
+        formSnapshot: registration.formSnapshot,
+        reviewStatus: registration.reviewStatus,
+        reviewNote: registration.reviewNote,
+        reviewedAt: registration.reviewedAt,
+        hackathon: {
+          ...event,
+          status: this.effectiveStatus(registration.hackathon, now),
+        },
+      };
+    });
   }
 
   /**
@@ -2101,45 +2204,17 @@ export class HackathonsService {
     const hackathon = await this.ensureExists(hackathonId);
     const fields = (hackathon.registrationFields ?? []) as unknown as HackathonFormFieldDto[];
 
-    let answersMatchedIds: string[] | null = null;
-    if (query.search) {
-      const escaped = query.search.replace(/[\\%_]/g, (m) => `\\${m}`);
-      const rows = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>(
-        `SELECT id FROM hackathon_registrations
-         WHERE hackathon_id = ? AND deleted_at IS NULL
-           AND CAST(answers AS CHAR) LIKE ? ESCAPE '\\\\'`,
-        hackathonId,
-        `%${escaped}%`,
-      );
-      answersMatchedIds = rows.map((row) => row.id);
-    }
-
-    const where: Prisma.HackathonRegistrationWhereInput = {
-      hackathonId,
-      deletedAt: null,
-      ...(query.status
-        ? { status: query.status === 'active' ? { in: ['registered', 'checked_in'] } : query.status }
-        : {}),
-      ...(query.search
-        ? {
-            OR: [
-              { user: { name: { contains: query.search } } },
-              { user: { email: { contains: query.search } } },
-              { id: { in: answersMatchedIds ?? [] } },
-            ],
-          }
-        : {}),
-    };
-
+    const where = await this.registrationWhere(hackathonId, query);
     const registrations = await this.prisma.hackathonRegistration.findMany({
       where,
       include: { user: { select: { id: true, name: true, email: true } } },
-      orderBy: { registeredAt: 'desc' },
+      orderBy: [{ registeredAt: 'desc' }, { id: 'asc' }],
     });
 
     const fieldById = new Map(fields.map((field) => [field.id, field]));
     for (const registration of registrations) {
-      const snapshot = registration.formSnapshot;
+      const saved = registration.formSnapshot;
+      const snapshot = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved.fields : saved;
       if (!Array.isArray(snapshot)) continue;
       for (const field of snapshot as unknown as HackathonFormFieldDto[]) {
         if (field?.id && !fieldById.has(field.id)) fieldById.set(field.id, field);
@@ -2194,7 +2269,11 @@ export class HackathonsService {
 
     header.push(...contactHeaders, ...answerHeaders);
     const rows = registrations.map((registration) => {
-      const answers = (registration.answers ?? {}) as Record<string, unknown>;
+      const answers = Array.isArray(registration.answers)
+        ? Object.fromEntries(registration.answers.flatMap(item =>
+            item && typeof item === 'object' && !Array.isArray(item) && typeof item.fieldId === 'string'
+              ? [[item.fieldId, item.value]] : []))
+        : (registration.answers ?? {}) as Record<string, unknown>;
       return [
         registration.userId,
         registration.user?.name ?? '',
@@ -2209,15 +2288,7 @@ export class HackathonsService {
       ];
     });
 
-    const escape = (value: string) => {
-      const safe = /^[=+@\-\t\r\n]/.test(value) ? `'${value}` : value;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
-    const csv = [
-      header.map(escape).join(','),
-      ...rows.map((row) => row.map((cell) => escape(String(cell ?? ''))).join(',')),
-    ].join('\r\n');
-    return `﻿${csv}`;
+    return csvDocument(header, rows);
   }
 
   private async acceptMatchingInvitationsLocked(

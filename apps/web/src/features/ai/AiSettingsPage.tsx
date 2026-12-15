@@ -135,7 +135,7 @@ export function AiSettingsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-neutral-50 px-4 py-8 text-neutral-900 sm:px-8">
+    <div className="min-h-screen bg-neutral-50 px-4 py-8 text-neutral-900 sm:px-8">
       <div className="mx-auto max-w-5xl">
         <Link
           to="/profile"
@@ -370,6 +370,6 @@ export function AiSettingsPage() {
         confirmText="确认移除"
         variant="danger"
       />
-    </main>
+    </div>
   );
 }

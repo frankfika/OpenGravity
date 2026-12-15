@@ -1,3 +1,4 @@
+import { MarkdownContent } from '../../components/MarkdownContent';
 import { Megaphone } from 'lucide-react';
 import type { Announcement } from '@secondplanet/shared-types';
 
@@ -27,7 +28,7 @@ export function AnnouncementList({ announcements }: AnnouncementListProps) {
               </span>
             )}
           </div>
-          <p className="mt-1.5 text-sm text-neutral-600 whitespace-pre-line leading-relaxed">{a.content}</p>
+          <div className="mt-2"><MarkdownContent>{a.content}</MarkdownContent></div>
           <div className="mt-2 text-xs text-neutral-500 tabular-nums">
             {new Date(a.createdAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}
           </div>

@@ -1,3 +1,4 @@
+import { markdownSummary } from '../../lib/markdownSummary';
 /**
  * CourseListPage — P1-2 升级版(按 mock-course-list.html 重写)
  *
@@ -9,7 +10,6 @@
  *      - 时长(4 档)
  *      - 收费(免费 / 付费 / 公益)  ← 原有 4 tab 升级成"收费"区块
  *      - 标签(动态从结果里提取 top 8)
- *      - 讲师(动态从结果里提取)
  *      - 评分(4.0+ / 3.0+ / 全部)
  *      - 清除全部筛选按钮
  *   3. 右侧:排序条(最新 / 最热门 / 评分)+ 计数
@@ -26,7 +26,7 @@
  *   - 旧 courseType 过滤器(自有/合作/公开/第三方)合并到"分类"区块作为补充
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Seo } from '../../components/Seo';
@@ -48,7 +48,7 @@ import { Button } from '../../components/ui/Button';
 import { QueryErrorState } from '../../components/QueryErrorState';
 import { cn } from '../../lib/cn';
 import { useEnum, useList, usePageSettings, useI18n, pickPage } from '../../lib/cms';
-import { usePagination } from '../../hooks/usePagination';
+import { parseCourseTags } from '../../lib/courseTags';
 import { CourseCoverArt } from '../home/WorkspaceCovers';
 
 // =============================================================
@@ -87,25 +87,25 @@ interface Course {
   courseLinks?: CourseInstructorLink[];
 }
 
-type SortKey = 'popular' | 'recent' | 'rating';
+const DURATION_LABELS = {
+  lt4: '4 小时以内',
+  '4to8': '超过 4 至 8 小时',
+  '8to12': '超过 8 至 12 小时',
+  gt12: '超过 12 小时',
+};
+type DurationBucket = keyof typeof DURATION_LABELS;
 
-// 时长档位(从 duration 字符串解析小时数 → 归类)
-function durationBucket(d: string): 'lt4' | '4to8' | '8to12' | 'gt12' {
-  const m = /([\d.]+)\s*h/i.exec(d ?? '');
-  const hours = m ? parseFloat(m[1]) : 0;
-  if (hours <= 0) return 'lt4';
-  if (hours < 4) return 'lt4';
-  if (hours < 8) return '4to8';
-  if (hours < 12) return '8to12';
+function durationBucket(value?: string | null): DurationBucket | null {
+  // 整串匹配，避免把周数、范围或无法换算的文字当作学习时长。
+  const match = /^(?:(\d+(?:\.\d+)?)\s*(?:小时|小時|hours?|hrs?|h))?\s*(?:(\d+(?:\.\d+)?)\s*(?:分钟|分鐘|分|minutes?|mins?|m))?$/i.exec(value?.trim() ?? '');
+  if (!match) return null;
+  const minutes = Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0);
+  if (!Number.isFinite(minutes) || minutes <= 0) return null;
+  if (minutes <= 240) return 'lt4';
+  if (minutes <= 480) return '4to8';
+  if (minutes <= 720) return '8to12';
   return 'gt12';
 }
-
-const DURATION_LABELS: Record<ReturnType<typeof durationBucket>, string> = {
-  lt4: '4 小时以内',
-  '4to8': '4-8 小时',
-  '8to12': '8-12 小时',
-  gt12: '12 小时以上',
-};
 
 // 课程分类只来自后台 course_categories 表；空表显示空筛选，不伪造分类。
 function useCategories() {
@@ -139,34 +139,32 @@ export function CourseListPage() {
   const coursesH1 = pickPage(pageData, 'list.h1', 'zh-CN', t('courses.list.h1', '课程大厅'));
 
   const [input, setInput] = useState(urlQ);
-  const [debouncedQ, setDebouncedQ] = useState(urlQ);
-  const [costFilter, setCostFilter] = useState<Set<Course['costType']>>(new Set());
-  const [selectedLevels, setSelectedLevels] = useState<Set<Course['level']>>(new Set());
-  const [selectedDurations, setSelectedDurations] = useState<Set<ReturnType<typeof durationBucket>>>(new Set());
-  const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
-  const [selectedInstructors, setSelectedInstructors] = useState<Set<string>>(new Set());
-  const [minRating, setMinRating] = useState<0 | 3 | 4 | 5>(0);
-  const [sort, setSort] = useState<SortKey>('popular');
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const debouncedQ = urlQ.trim();
+  const sortParam = searchParams.get('sort');
+  const sort = sortParam === 'rating' || sortParam === 'recent' ? sortParam : 'popular';
+  const mobileFiltersOpen = searchParams.get('filters') === '1';
+  const { costFilter, selectedLevels, selectedDurations, selectedTags, minRating } = useMemo(() => ({
+    costFilter: new Set(searchParams.getAll('cost').filter(v => ['paid', 'free', 'charity'].includes(v))),
+    selectedLevels: new Set(LEVELS.filter(v => searchParams.getAll('level').includes(v))),
+    selectedDurations: new Set(searchParams.getAll('duration').filter(v => Object.hasOwn(DURATION_LABELS, v))),
+    selectedTags: new Set(searchParams.getAll('tag').filter(Boolean)),
+    minRating: Number(searchParams.get('rating')?.match(/^[345]$/)?.[0] ?? 0),
+  }), [searchParams]);
 
-  // 同步 URL → input
+  // 以当前历史条目的 URL 为准，返回时由路由的 ScrollRestoration 复原位置。
+  const changeParam = useCallback((key: string, values: Iterable<string>) => {
+    const next = new URLSearchParams(searchParams);
+    if (key !== 'filters') next.delete('page');
+    next.delete(key);
+    for (const value of values) next.append(key, value);
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  }, [searchParams, setSearchParams]);
+  useEffect(() => setInput(urlQ), [urlQ]);
   useEffect(() => {
-    setInput(urlQ);
-    setDebouncedQ(urlQ);
-  }, [urlQ]);
-
-  // debounce 300ms → 同步到 URL
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setDebouncedQ(input);
-      const next = new URLSearchParams(searchParams);
-      if (input.trim()) next.set('q', input.trim());
-      else next.delete('q');
-      setSearchParams(next, { replace: true });
-    }, 300);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input]);
+    if (input.trim() === debouncedQ) return;
+    const timer = setTimeout(() => changeParam('q', input.trim() ? [input.trim()] : []), 300);
+    return () => clearTimeout(timer);
+  }, [input, debouncedQ, changeParam]);
 
   // 搜索与排序交给后端；其余多选筛选基于当前结果客户端完成。
   const { data: courses, isLoading, isError, error, refetch } = useQuery({
@@ -187,46 +185,45 @@ export function CourseListPage() {
     return courses.filter((c) => {
       if (costFilter.size > 0 && !costFilter.has(c.costType)) return false;
       if (selectedLevels.size > 0 && !selectedLevels.has(c.level)) return false;
-      if (selectedDurations.size > 0 && !selectedDurations.has(durationBucket(c.duration))) return false;
-      if (selectedTags.size > 0) {
-        const courseTags = (c.tags ?? '').split(/[,，]/).map((t) => t.trim()).filter(Boolean);
-        if (!courseTags.some((t) => selectedTags.has(t))) return false;
+      if (selectedDurations.size > 0) {
+        const bucket = durationBucket(c.duration);
+        if (!bucket || !selectedDurations.has(bucket)) return false;
       }
-      // 讲师筛选: 优先看 courseLinks 里挂的讲师, fallback 老字符串字段
-      if (selectedInstructors.size > 0) {
-        const linkedNames = (c.courseLinks ?? []).map((l) => l.instructor.name);
-        const hits = [c.instructor, ...linkedNames].some((n) => selectedInstructors.has(n));
-        if (!hits) return false;
-      }
+      if (selectedTags.size && !parseCourseTags(c.tags).some(tag => selectedTags.has(tag))) return false;
       if (minRating > 0 && (c.rating ?? 0) < minRating) return false;
       return true;
     });
-  }, [courses, costFilter, selectedLevels, selectedDurations, selectedTags, selectedInstructors, minRating]);
+  }, [courses, costFilter, selectedLevels, selectedDurations, selectedTags, minRating]);
 
   const sorted = filtered;
 
   // P1-4: 客户端分页(每页 24 条),先排序后分页
-  const pagination = usePagination(sorted, { pageSize: 24 });
+  const pageSize = 24;
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const currentPage = Math.min(totalPages, Math.max(1, Math.trunc(Number(searchParams.get('page'))) || 1));
+  const pageItems = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const goto = (page: number) => changeParam('page', page > 1 ? [String(Math.min(page, totalPages))] : []);
 
-  // 动态提取:tag 频次(从结果里),instructor 列表
+  // 每门课程对同一标签只计一次。
   const tagOptions = useMemo(() => {
     if (!courses) return [];
     const counts = new Map<string, number>();
     for (const c of courses) {
-      (c.tags ?? '').split(/[,，]/).map((t) => t.trim()).filter(Boolean).forEach((t) => {
+      new Set(parseCourseTags(c.tags)).forEach((t) => {
         counts.set(t, (counts.get(t) ?? 0) + 1);
       });
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
   }, [courses]);
 
-  const clearAll = () => {
-    setCostFilter(new Set());
-    setSelectedLevels(new Set());
-    setSelectedDurations(new Set());
-    setSelectedTags(new Set());
-    setSelectedInstructors(new Set());
-    setMinRating(0);
+  const clearFilters = (includeSearch: boolean) => {
+    const next = new URLSearchParams(searchParams);
+    for (const key of ['cost', 'level', 'duration', 'tag', 'rating', 'page']) next.delete(key);
+    if (includeSearch) {
+      setInput('');
+      next.delete('q');
+    }
+    setSearchParams(next, { replace: true, preventScrollReset: true });
   };
 
   const activeFilterCount =
@@ -234,22 +231,21 @@ export function CourseListPage() {
     selectedLevels.size +
     selectedDurations.size +
     selectedTags.size +
-    selectedInstructors.size +
     (minRating > 0 ? 1 : 0);
 
   return (
     <div className="bg-neutral-50 min-h-screen text-neutral-900">
       <Seo
-        title={`${coursesH1} — SecondPlanet`}
+        title={coursesH1}
         description="从系统化课程中找到你的下一步"
         path="/courses"
       />
       {/* Header + 单行横向筛选区（紧凑设计，手机首屏直达课程） */}
-      <section className="bg-neutral-0 border-b border-neutral-200/80">
+      <section className="og-band">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-7 pb-5">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">
+              <h1 className="og-title og-star">
                 {coursesH1}
               </h1>
               <p className="mt-1 text-sm text-neutral-500">
@@ -302,7 +298,7 @@ export function CourseListPage() {
                         const next = new Set(costFilter);
                         if (e.target.checked) next.add(k);
                         else next.delete(k);
-                        setCostFilter(next);
+                        changeParam('cost', next);
                       }}
                     />
                     <span>{labelText}</span>
@@ -320,7 +316,7 @@ export function CourseListPage() {
                       const next = new Set(selectedTags);
                       if (active) next.delete(cat.key);
                       else next.add(cat.key);
-                      setSelectedTags(next);
+                      changeParam('tag', next);
                     }}
                     className={cn(
                       'shrink-0 whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors',
@@ -336,7 +332,7 @@ export function CourseListPage() {
 
               <button
                 type="button"
-                onClick={() => setMobileFiltersOpen((v) => !v)}
+                onClick={() => changeParam('filters', mobileFiltersOpen ? [] : ['1'])}
                 aria-expanded={mobileFiltersOpen}
                 className={cn(
                   'shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors',
@@ -354,7 +350,7 @@ export function CourseListPage() {
               {activeFilterCount > 0 && (
                 <button
                   type="button"
-                  onClick={clearAll}
+                  onClick={() => clearFilters(false)}
                   className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs text-neutral-500 hover:text-neutral-900 transition-colors"
                 >
                   <XIcon className="w-3.5 h-3.5" />
@@ -374,7 +370,7 @@ export function CourseListPage() {
               <select
                 aria-label="课程排序"
                 value={sort}
-                onChange={(event) => setSort(event.target.value as SortKey)}
+                onChange={(event) => changeParam('sort', event.target.value === 'popular' ? [] : [event.target.value])}
                 className="h-8 rounded-full border border-neutral-200 bg-neutral-0 px-3 text-xs font-medium text-neutral-800 outline-none focus:border-brand-500 cursor-pointer"
               >
                 <option value="popular">最热门</option>
@@ -404,7 +400,7 @@ export function CourseListPage() {
                         const next = new Set(selectedLevels);
                         if (active) next.delete(lv);
                         else next.add(lv);
-                        setSelectedLevels(next);
+                        changeParam('level', next);
                       }}
                       className={cn(
                         'px-3 py-1 rounded-full text-xs font-medium transition-colors',
@@ -423,7 +419,7 @@ export function CourseListPage() {
             <div>
               <div className="text-xs font-medium text-neutral-500 mb-2.5">{t('courses.filter.duration', '时长')}</div>
               <div className="flex flex-wrap gap-1.5">
-                {(Object.keys(DURATION_LABELS) as Array<ReturnType<typeof durationBucket>>).map((dk) => {
+                {(Object.keys(DURATION_LABELS) as DurationBucket[]).map((dk) => {
                   const active = selectedDurations.has(dk);
                   return (
                     <button
@@ -433,7 +429,7 @@ export function CourseListPage() {
                         const next = new Set(selectedDurations);
                         if (active) next.delete(dk);
                         else next.add(dk);
-                        setSelectedDurations(next);
+                        changeParam('duration', next);
                       }}
                       className={cn(
                         'px-3 py-1 rounded-full text-xs font-medium transition-colors',
@@ -463,7 +459,7 @@ export function CourseListPage() {
                     <button
                       key={opt.v}
                       type="button"
-                      onClick={() => setMinRating(opt.v as 0 | 3 | 4 | 5)}
+                      onClick={() => changeParam('rating', opt.v ? [String(opt.v)] : [])}
                       className={cn(
                         'px-3 py-1 rounded-full text-xs font-medium transition-colors',
                         active
@@ -492,7 +488,7 @@ export function CourseListPage() {
                           const next = new Set(selectedTags);
                           if (active) next.delete(tag);
                           else next.add(tag);
-                          setSelectedTags(next);
+                          changeParam('tag', next);
                         }}
                         className={cn(
                           'px-2.5 py-1 rounded-full text-xs transition-colors',
@@ -536,26 +532,28 @@ export function CourseListPage() {
                 : pickPage(pageData, 'list.empty_title', 'zh-CN', t('courses.list.empty_title', '没有匹配的课程'))}
               description={pickPage(pageData, 'list.empty_desc', 'zh-CN', t('courses.list.empty_desc', '试试调整筛选条件,或清空后重新搜索'))}
               action={
-                <Button variant="primary" size="md" onClick={clearAll}>
-                  {pickPage(pageData, 'list.clear_filters', 'zh-CN', t('courses.list.clear_filters', '清除筛选'))}
+                <Button variant="primary" size="md" onClick={() => clearFilters(true)}>
+                  {debouncedQ || input.trim()
+                    ? activeFilterCount ? '清空搜索和筛选' : '清空搜索，查看全部课程'
+                    : pickPage(pageData, 'list.clear_filters', 'zh-CN', t('courses.list.clear_filters', '清除筛选'))}
                 </Button>
               }
             />
           ) : (
             <>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {pagination.pageItems.map((course) => (
+                {pageItems.map((course) => (
                   <CourseCardLink key={course.id} course={course} />
                 ))}
               </div>
-              {pagination.totalPages > 1 && (
+              {totalPages > 1 && (
                 <PaginationControl
-                  currentPage={pagination.currentPage}
-                  totalPages={pagination.totalPages}
-                  total={pagination.total}
-                  onPrev={pagination.prev}
-                  onNext={pagination.next}
-                  onGoto={pagination.goto}
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  total={sorted.length}
+                  onPrev={() => goto(currentPage - 1)}
+                  onNext={() => goto(currentPage + 1)}
+                  onGoto={goto}
                 />
               )}
             </>
@@ -580,14 +578,14 @@ function CourseCardLink({ course }: { course: Course }) {
     const map: Record<Course['level'], string> = { Beginner: '入门', Intermediate: '进阶', Advanced: '高级', Expert: '专家' };
     return map[lv] ?? lv;
   };
-  const priceLabel = isFree ? '免费' : isCharity ? '公益' : `¥${Number(course.price).toFixed(0)}`;
+  const priceLabel = isFree ? '免费' : isCharity ? '公益' : `¥${course.price}`;
   const courseHref =
     course.externalUrl && course.courseType === 'third_party' ? course.externalUrl : `/courses/${course.id}`;
   const isExternal = !!(course.externalUrl && course.courseType === 'third_party');
   const primary = course.courseLinks?.find((l) => l.isPrimary)?.instructor ?? course.courseLinks?.[0]?.instructor;
 
   return (
-    <div className="group relative rounded-2xl bg-neutral-0 border border-neutral-200/80 p-3 hover:border-neutral-300 hover:shadow-sm transition-colors flex flex-col">
+    <div className="og-tile group relative p-3 flex flex-col">
       {isExternal ? (
         <a
           href={courseHref}
@@ -617,7 +615,7 @@ function CourseCardLink({ course }: { course: Course }) {
         <h3 className="text-[15px] font-semibold text-neutral-900 group-hover:text-brand-700 transition-colors leading-snug line-clamp-1">
           {course.title}
         </h3>
-        <p className="mt-1 text-xs text-neutral-500 line-clamp-1">{course.description}</p>
+        <p className="mt-1 text-xs text-neutral-500 line-clamp-1">{markdownSummary(course.description ?? '')}</p>
 
         <div className="mt-auto pt-3 flex items-center justify-between gap-2 text-xs text-neutral-500">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -647,7 +645,7 @@ function CourseCardLink({ course }: { course: Course }) {
 }
 
 /**
- * PaginationControl — 公共分页控件(P1-4 配套 usePagination)
+ * PaginationControl — 由 URL 中的页码控制
  * 简单前后翻页 + 跳页 + 总数,brutalist 硬边风格
  */
 function PaginationControl({

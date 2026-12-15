@@ -19,14 +19,38 @@ const FIELD_TYPES: Array<{ value: RegistrationFieldType; label: string }> = [
   { value: 'url', label: '链接' },
 ];
 
+export function normalizeFields(fields: RegistrationField[]): RegistrationField[] {
+  return fields.map(field => ({
+    ...field, label: field.label.trim(),
+    options: field.options?.map(option => option.trim()).filter(Boolean),
+  }));
+}
+
 export function validateRegistrationFields(fields: RegistrationField[]): string | null {
-  if (fields.some((field) => field.type === 'file')) return '附件上传已停用，请删除文件字段或改为链接';
-  if (fields.some((field) => !field.label.trim())) return '每个报名字段都需要填写名称';
-  if (fields.some((field) => ['select', 'multiselect'].includes(field.type) && !field.options?.some((option) => option.trim()))) {
-    return '单选和多选字段至少需要一个选项';
+  if (fields.length > 100) return '报名表最多支持 100 个字段';
+  for (const [index, field] of normalizeFields(fields).entries()) {
+    const name = `第 ${index + 1} 项「${field.label || '未命名'}」`;
+    if (field.type === 'file') return `${name}附件上传已停用，请删除文件字段或改为链接`;
+    if (!field.label) return `${name}需要填写字段名称`;
+    if (field.label.length > 200) return `${name}字段名称最多 200 个字`;
+    if ((field.placeholder?.length ?? 0) > 500) return `${name}占位提示最多 500 个字`;
+    if (field.maxLength != null && (!Number.isInteger(field.maxLength) || field.maxLength < 1 || field.maxLength > 10000)) {
+      return `${name}最大长度必须是 1 到 10000 的整数`;
+    }
+    if (field.type !== 'select' && field.type !== 'multiselect') continue;
+    const options = field.options ?? [];
+    if (!options.length) return `${name}至少需要一个选项`;
+    if (options.length > 100 || options.some(option => option.length > 200)) return `${name}最多 100 个选项，每项最多 200 个字`;
+    if (new Set(options).size !== options.length) return `${name}含有重复选项，请修改后保存`;
   }
   return null;
 }
+
+const DEFAULT_FIELDS: RegistrationField[] = [
+  { id: 'name', label: '姓名', type: 'text', required: true, maxLength: 40, placeholder: '怎么称呼你' },
+  { id: 'contact', label: '联系方式', type: 'text', required: true, maxLength: 60, placeholder: '手机号或微信，方便组织方联系你' },
+  { id: 'note', label: '想参加的原因（可选）', type: 'textarea', required: false, maxLength: 200 },
+];
 
 function newField(type: RegistrationFieldType): RegistrationField {
   return {
@@ -63,6 +87,8 @@ export function RegistrationFormBuilder({
 }) {
   const [newType, setNewType] = useState<RegistrationFieldType>('text');
   const [preview, setPreview] = useState(false);
+  const error = mode === 'internal' ? validateRegistrationFields(fields) : null;
+  const activeFields = fields.length ? normalizeFields(fields) : DEFAULT_FIELDS;
 
   const updateField = (id: string, patch: Partial<RegistrationField>) => {
     onFieldsChange(fields.map((field) => (field.id === id ? { ...field, ...patch } : field)));
@@ -116,15 +142,19 @@ export function RegistrationFormBuilder({
             </button>
           }
         >
+          <p className="mb-4 text-xs text-neutral-600">
+            {fields.length ? '自定义报名表' : '默认报名表'} · 共 {activeFields.length} 项 · 必填 {activeFields.filter(f => f.required).length} 项
+          </p>
+          {error && <p role="alert" className="mb-4 text-sm text-danger-700">{error}</p>}
           {preview ? (
-            <RegistrationPreview fields={fields} />
+            <RegistrationPreview fields={activeFields} />
           ) : (
             <>
               <div className="flex flex-col sm:flex-row gap-2 mb-5 pb-5 border-b border-neutral-200/80">
                 <select aria-label="新字段类型" value={newType} onChange={(event) => setNewType(event.target.value as RegistrationFieldType)} className={ADMIN_INPUT_CLASS}>
                   {FIELD_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
                 </select>
-                <button type="button" onClick={() => onFieldsChange([...fields, newField(newType)])} className={ADMIN_ACTION_BUTTON_CLASS}>
+                <button type="button" disabled={fields.length >= 100} onClick={() => onFieldsChange([...fields, newField(newType)])} className={ADMIN_ACTION_BUTTON_CLASS}>
                   <Plus className="w-4 h-4" /> 添加字段
                 </button>
               </div>
@@ -148,7 +178,7 @@ export function RegistrationFormBuilder({
                       {['text', 'textarea', 'url'].includes(field.type) && <AdminField label="最大长度" type="number" min={1} value={field.maxLength?.toString() ?? ''} onChange={(value) => updateField(field.id, { maxLength: value ? Number(value) : undefined })} />}
                     </div>
                     {['select', 'multiselect'].includes(field.type) && (
-                      <AdminField label="选项（用逗号分隔）" value={field.options?.join(', ') ?? ''} onChange={(value) => updateField(field.id, { options: value.split(',').map((option) => option.trim()).filter(Boolean) })} required />
+                      <AdminField label="选项（用中文或英文逗号分隔）" placeholder="例如：人工智能，硬件，设计" value={field.options?.join(',') ?? ''} onChange={(value) => updateField(field.id, { options: value.split(/[,，]/) })} required />
                     )}
                     <label className="inline-flex items-center gap-2 text-xs font-medium text-neutral-700 cursor-pointer">
                       <input type="checkbox" checked={field.required} onChange={(event) => updateField(field.id, { required: event.target.checked })} className="w-4 h-4 rounded border-neutral-300 accent-brand-700" />
@@ -164,7 +194,7 @@ export function RegistrationFormBuilder({
         </AdminPanel>
       )}
 
-      <button type="button" onClick={onSave} disabled={saving} className={ADMIN_ACTION_BUTTON_CLASS}>
+      <button type="button" onClick={onSave} disabled={saving || !!error} className={ADMIN_ACTION_BUTTON_CLASS}>
         <Save className="w-4 h-4" /> {saving ? '保存中...' : '保存报名设置'}
       </button>
     </div>
@@ -185,9 +215,9 @@ function RegistrationPreview({ fields }: { fields: RegistrationField[] }) {
                   {field.label || '未命名字段'}{field.required && <span className="text-danger-700"> *</span>}
                 </legend>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {field.options?.map((option) => (
-                    <label key={option} className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-0 px-3 py-2 text-sm text-neutral-700">
-                      <input type="checkbox" disabled />{option}
+                  {field.options?.map((option, index) => (
+                    <label key={index} className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-0 px-3 py-2 text-sm text-neutral-700">
+                      <input type="checkbox" />{option}
                     </label>
                   ))}
                 </div>
@@ -203,7 +233,7 @@ function RegistrationPreview({ fields }: { fields: RegistrationField[] }) {
               ) : field.type === 'select' ? (
                 <select className={ADMIN_INPUT_CLASS} defaultValue="">
                   <option value="" disabled>{field.placeholder || '请选择'}</option>
-                  {field.options?.map((option) => <option key={option} value={option}>{option}</option>)}
+                  {field.options?.map((option, index) => <option key={index} value={option}>{option}</option>)}
                 </select>
               ) : (
                 <input type={field.type === 'text' ? 'text' : field.type} placeholder={field.placeholder} maxLength={field.maxLength} className={ADMIN_INPUT_CLASS} />
@@ -211,7 +241,6 @@ function RegistrationPreview({ fields }: { fields: RegistrationField[] }) {
             </label>
           );
         })}
-        {fields.length === 0 && <p className="text-sm text-neutral-500">未配置时自动使用默认报名表：姓名、联系方式、参加原因（可选）。作品内容在「作品/评审」里单独提交。</p>}
       </div>
     </div>
   );

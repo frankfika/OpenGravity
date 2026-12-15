@@ -1,3 +1,4 @@
+import { MarkdownContent } from '../../components/MarkdownContent';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Check, Copy, Gift, UserPlus } from 'lucide-react';
@@ -88,7 +89,7 @@ export function HackathonInviteDrawer({ hackathon, open, onClose }: HackathonInv
               <span>{(hackathon.inviteRewardPoints ?? 0) > 0 ? `每成功邀请 1 人可获得 ${hackathon.inviteRewardPoints} 积分` : '邀请奖励'}</span>
             </div>
             {!!hackathon.inviteRewardMaxCount && <p className="text-xs text-neutral-700">每人最多奖励 {hackathon.inviteRewardMaxCount} 次</p>}
-            {hackathon.inviteRewardText && <p className="text-sm text-neutral-700">{hackathon.inviteRewardText}</p>}
+            {hackathon.inviteRewardText && <MarkdownContent>{hackathon.inviteRewardText}</MarkdownContent>}
           </div>
         )}
 

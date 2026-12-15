@@ -12,6 +12,7 @@ import {
   UseGuards,
   Request,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -32,6 +33,7 @@ import {
   UpdateSponsorDto,
   RegisterHackathonDto,
   ListRegistrationsDto,
+  ListSubmissionsDto,
   UpdateRegistrationDto,
   CreateHackathonInvitationDto,
   JudgeSubmissionDto,
@@ -58,13 +60,20 @@ export class HackathonsController {
   @ApiQuery({ name: 'status', required: false, enum: HackathonStatus })
   @ApiQuery({ name: 'search', required: false })
   @ApiQuery({ name: 'includeUnpublished', required: false, description: '仅管理员有效：连同已下架/已取消活动一起返回' })
+  @ApiQuery({ name: 'page', required: false, description: '后台活动分页，每页 20 场，额外返回一条用于判断是否还有下一页' })
   async findAll(
     @Query('status') status?: HackathonStatus,
     @Query('search') search?: string,
     @Query('includeUnpublished') includeUnpublished?: string,
     @Request() req?: any,
+    @Query('page') page?: string,
   ) {
+    const admin = includeUnpublished === 'true' && this.isAdmin(req);
+    if (admin && page !== undefined && (typeof page !== 'string' || !/^[1-9]\d{0,6}$/.test(page))) {
+      throw new BadRequestException('页码无效');
+    }
     return this.hackathonsService.findAll({
+      ...(admin && page ? { adminPage: Number(page) } : {}),
       status,
       search,
       userId: req ? this.getUserId(req) : undefined,
@@ -286,7 +295,8 @@ export class HackathonsController {
     const csv = await this.hackathonsService.exportRegistrationsCsv(id, query);
     res.set({
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="registrations-${id}.csv"`,
+      'Cache-Control': 'private, no-store',
+      'Content-Disposition': `attachment; filename="registrations-${encodeURIComponent(id)}.csv"`,
     });
     return csv;
   }
@@ -336,10 +346,11 @@ export class HackathonsController {
 
   // 公告
   @Get(':id/announcements')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: '获取黑客松公告' })
   @ApiParam({ name: 'id', description: '黑客松ID' })
-  async getAnnouncements(@Param('id') id: string) {
-    return this.hackathonsService.getAnnouncements(id);
+  async getAnnouncements(@Param('id') id: string, @Request() req: any) {
+    return this.hackathonsService.getAnnouncements(id, this.isAdmin(req));
   }
 
   @Post(':id/announcements')
@@ -360,6 +371,20 @@ export class HackathonsController {
     );
   }
 
+  @Patch(':id/announcements/:announcementId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.admin)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '编辑赛事公告（管理员）' })
+  updateAnnouncement(
+    @Param('id') id: string,
+    @Param('announcementId') announcementId: string,
+    @Body() dto: CreateAnnouncementDto,
+    @Request() req: any,
+  ) {
+    return this.hackathonsService.updateAnnouncement(id, announcementId, dto, this.getUserId(req)!);
+  }
+
   // 作品
   @Get(':id/submissions')
   @UseGuards(JwtAuthGuard)
@@ -378,6 +403,34 @@ export class HackathonsController {
   @ApiParam({ name: 'id', description: '黑客松ID' })
   async getAllSubmissions(@Param('id') id: string) {
     return this.hackathonsService.getAllSubmissions(id);
+  }
+
+  @Get(':id/submissions/page')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.admin)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '分页检索参赛作品（管理员）' })
+  async listSubmissions(@Param('id') id: string, @Query() query: ListSubmissionsDto) {
+    return this.hackathonsService.listSubmissions(id, query);
+  }
+
+  @Get(':id/submissions/export')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.admin)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '按筛选条件导出全部匹配作品（管理员）' })
+  async exportSubmissions(
+    @Param('id') id: string,
+    @Query() query: ListSubmissionsDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const csv = await this.hackathonsService.exportSubmissionsCsv(id, query);
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      'Content-Disposition': `attachment; filename="submissions-${encodeURIComponent(id)}.csv"`,
+    });
+    return csv;
   }
 
   @Post(':id/submissions')

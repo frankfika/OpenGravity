@@ -99,3 +99,32 @@ describe('AdminDegreesPage 错误态', () => {
     expect(search).toHaveAttribute('placeholder', '搜索课程标题或讲师...');
   });
 });
+
+it('课程请求失败时重试保留路径草稿与绑定，区分搜索无命中', async () => {
+  const degree = { id: 'd', title: '入门路径', courses: [{ id: 'c', orderIndex: 0 }], costType: 'free' };
+  mockApiGet.mockImplementation(async (url: string) => {
+    if (url.includes('/degrees')) return { data: [degree] };
+    throw new Error('503');
+  });
+  renderPage();
+  await screen.findByText('入门路径');
+  fireEvent.click(screen.getByTitle('编辑'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('加载已发布课程失败');
+  expect(screen.queryByText('无匹配课程')).toBeNull();
+  const title = screen.getByLabelText(/学位标题/);
+  fireEvent.change(title, { target: { value: '新路径' } });
+  mockApiGet.mockResolvedValueOnce({ data: [{ id: 'c', title: '入门课', instructor: '王老师' }] });
+  fireEvent.click(screen.getByText('重试'));
+  await waitFor(() => expect(screen.getAllByText('入门课').length).toBeGreaterThan(0));
+  expect(title).toHaveValue('新路径');
+  fireEvent.change(screen.getByLabelText(/绑定课程/), { target: { value: '无结果' } });
+  expect(screen.getByText('无匹配课程')).toBeVisible();
+  expect(screen.getByText(/1 门已选/)).toBeVisible();
+});
+
+it('没有已发布课程时独立显示空态', async () => {
+  mockApiGet.mockResolvedValue({ data: [] });
+  renderPage();
+  fireEvent.click(screen.getByRole('button', { name: /新增路径/ }));
+  expect(await screen.findByText('暂无已发布课程')).toBeVisible();
+});

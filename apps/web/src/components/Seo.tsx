@@ -19,6 +19,8 @@
  *   - <meta name="twitter:card/title/description/image">
  *   - <script type="application/ld+json"> (JSON-LD)
  */
+import { useContext } from 'react';
+import { BrandContext } from '../lib/brand';
 import { Helmet } from 'react-helmet-async';
 
 export interface SeoProps {
@@ -38,8 +40,7 @@ export interface SeoProps {
   jsonLd?: Record<string, any> | Record<string, any>[];
 }
 
-const DEFAULT_SITE_NAME = 'SecondPlanet';
-const DEFAULT_IMAGE = '/og-default.png';
+const DEFAULT_IMAGE = '/images/open-gravity.webp';
 const BASE_URL =
   typeof window !== 'undefined'
     ? `${window.location.protocol}//${window.location.host}`
@@ -52,9 +53,12 @@ export function Seo({
   image,
   type = 'website',
   locale = 'zh-CN',
-  siteName = DEFAULT_SITE_NAME,
+  siteName: customName,
   jsonLd,
 }: SeoProps) {
+  const brand = useContext(BrandContext);
+  const siteName = customName || brand;
+  description = description.replaceAll('SecondPlanet', siteName);
   const fullTitle = title.includes(siteName) ? title : `${title} · ${siteName}`;
   const fullUrl = `${BASE_URL}${path}`;
   const imageUrl = image?.startsWith('http') ? image : `${BASE_URL}${image || DEFAULT_IMAGE}`;

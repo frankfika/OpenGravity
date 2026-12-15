@@ -1,15 +1,22 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams, useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, Award, FileText, ListChecks, Plus, Save, Trash2, UserPlus, X } from 'lucide-react';
-import type { HackathonChannel, HackathonStatus } from '@secondplanet/shared-types';
+import { AnnouncementsPanel } from './hackathons/AnnouncementsPanel';
+import { Megaphone, Archive, Award, FileText, ListChecks, Plus, Save, Trash2, UserPlus, Users, X } from 'lucide-react';
+import type {
+  CreateHackathonRequest,
+  HackathonChannel,
+  HackathonStatus,
+  HackathonSubmissionConfig,
+  UpdateHackathonRequest,
+} from '@secondplanet/shared-types';
 import { hackathonsApi } from '../../lib/hackathonsApi';
 import { HackathonStatusBadge } from '../hackathons/HackathonStatusBadge';
 import { HackathonChannelBadge } from '../hackathons/HackathonChannelBadge';
 import {
   HACKATHON_PORTRAIT_POSTER_PRESETS,
   HACKATHON_POSTER_PRESETS,
-  isRealCoverImage,
+  posterImage, isRealCoverImage,
 } from '../home/WorkspaceCovers';
 import { useApiMutation } from '../../hooks/useApiMutation';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -24,13 +31,16 @@ import {
   AdminField,
   AdminPanel,
   AdminSelect,
+  ADMIN_INPUT_CLASS,
   ADMIN_CARD_CLASS,
   ADMIN_ACTION_BUTTON_CLASS,
+  ADMIN_OUTLINE_BUTTON_CLASS,
 } from './components/AdminForm';
-import { RegistrationFormBuilder, validateRegistrationFields } from './hackathons/RegistrationFormBuilder';
+import { RegistrationFormBuilder, normalizeFields, validateRegistrationFields } from './hackathons/RegistrationFormBuilder';
 import { SubmissionSettings, defaultSubmissionConfig } from './hackathons/SubmissionSettings';
 import { InvitationsPanel } from './hackathons/InvitationsPanel';
 import { JudgesPanel, SponsorsPanel } from './hackathons/JudgesSponsorsPanel';
+import { AudiencePanel } from './hackathons/AudiencePanel';
 import type { AdminHackathon, RegistrationField, RegistrationMode } from './hackathons/types';
 
 const STATUS_OPTIONS: HackathonStatus[] = ['upcoming', 'active', 'judging', 'finished', 'cancelled'];
@@ -46,9 +56,37 @@ const WORKSPACES = [
   { key: 'registration', label: '报名表', icon: ListChecks },
   { key: 'submission', label: '作品设置', icon: FileText },
   { key: 'invitations', label: '邀请设置', icon: UserPlus },
+  { key: 'announcements', label: '赛事公告', icon: Megaphone },
   { key: 'judges', label: '评委与赞助商', icon: Award },
 ] as const;
 type Workspace = (typeof WORKSPACES)[number]['key'];
+type EditableSection = 'basic' | 'registration' | 'submission';
+
+const EDITABLE_SECTIONS: readonly EditableSection[] = ['basic', 'registration', 'submission'];
+
+const SECTION_META: Record<
+  EditableSection,
+  { label: string; saveButtonLabel: string; savedToastLabel: string; scopeSummary: string }
+> = {
+  basic: {
+    label: '基础信息',
+    saveButtonLabel: '保存基础信息',
+    savedToastLabel: '基础信息已保存',
+    scopeSummary: '仅保存本区（标题、举办方式、地点、状态、渠道、时间、赛事介绍、精选与公开展示、海报、规则与奖项），不会发布「报名表」或「作品设置」的未保存草稿。',
+  },
+  registration: {
+    label: '报名表',
+    saveButtonLabel: '保存报名设置',
+    savedToastLabel: '报名设置已保存',
+    scopeSummary: '仅保存本区（报名方式、外链配置与报名表字段），不会发布「基础信息」或「作品设置」的未保存草稿。',
+  },
+  submission: {
+    label: '作品设置',
+    saveButtonLabel: '保存作品设置',
+    savedToastLabel: '作品设置已保存',
+    scopeSummary: '仅保存本区（作品提交开关、材料项、提交截止时间与提交要求），不会发布「基础信息」或「报名表」的未保存草稿。',
+  },
+};
 
 /**
  * 报名窗口的可读状态 —— 后台原先只能看「流程状态」，看不出「现在还能不能报名」。
@@ -116,6 +154,39 @@ function toISOString(local?: string) {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
+function cloneSubmissionConfig(config?: HackathonSubmissionConfig | null): HackathonSubmissionConfig {
+  const base = defaultSubmissionConfig();
+  if (!config) return base;
+  return {
+    enabled: Boolean(config.enabled),
+    fields: {
+      demoUrl: {
+        enabled: Boolean(config.fields?.demoUrl?.enabled ?? base.fields.demoUrl.enabled),
+        required: Boolean(config.fields?.demoUrl?.required ?? base.fields.demoUrl.required),
+      },
+      repoUrl: {
+        enabled: Boolean(config.fields?.repoUrl?.enabled ?? base.fields.repoUrl.enabled),
+        required: Boolean(config.fields?.repoUrl?.required ?? base.fields.repoUrl.required),
+      },
+      videoUrl: {
+        enabled: Boolean(config.fields?.videoUrl?.enabled ?? base.fields.videoUrl.enabled),
+        required: Boolean(config.fields?.videoUrl?.required ?? base.fields.videoUrl.required),
+      },
+      attachments: {
+        enabled: Boolean(config.fields?.attachments?.enabled ?? base.fields.attachments.enabled),
+        required: Boolean(config.fields?.attachments?.required ?? base.fields.attachments.required),
+      },
+    },
+  };
+}
+
+function cloneRegistrationFields(fields?: RegistrationField[] | null): RegistrationField[] {
+  return (fields ?? []).map((field) => ({
+    ...field,
+    options: field.options ? [...field.options] : undefined,
+  }));
+}
+
 function emptyForm() {
   return {
     title: '', tagline: '', description: '', bannerUrl: '', portraitBannerUrl: '',
@@ -132,6 +203,261 @@ function emptyForm() {
     inviteRewardText: '', inviteRewardMaxCount: '' as string,
     published: true,
   };
+}
+
+type HackathonFormState = ReturnType<typeof emptyForm>;
+
+function hackathonToForm(hackathon: AdminHackathon): HackathonFormState {
+  return {
+    title: hackathon.title,
+    tagline: hackathon.tagline || '',
+    description: hackathon.description,
+    bannerUrl: hackathon.bannerUrl || '',
+    portraitBannerUrl: hackathon.portraitBannerUrl || '',
+    status: hackathon.status,
+    channel: hackathon.channel ?? 'open',
+    eventFormat: hackathon.eventFormat ?? '',
+    isFeatured: Boolean(hackathon.isFeatured),
+    featuredOrder: hackathon.featuredOrder ?? 0,
+    startDate: toDateTimeLocal(hackathon.startDate),
+    endDate: toDateTimeLocal(hackathon.endDate),
+    registerStartAt: toDateTimeLocal(hackathon.registerStartAt),
+    registerDeadline: toDateTimeLocal(hackathon.registerDeadline),
+    submissionDeadline: toDateTimeLocal(hackathon.submissionDeadline),
+    location: hackathon.location || '',
+    rules: hackathon.rules || '',
+    submissionRequirements: hackathon.submissionRequirements || '',
+    submissionConfig: cloneSubmissionConfig(hackathon.submissionConfig),
+    prizes: hackathon.prizes || '',
+    registrationMode: hackathon.registrationMode ?? (hackathon.registrationUrl ? 'external' : 'internal'),
+    registrationFields: cloneRegistrationFields(hackathon.registrationFields),
+    registrationUrl: hackathon.registrationUrl || '',
+    registrationLabel: hackathon.registrationLabel || '',
+    allowInvitations: Boolean(hackathon.allowInvitations),
+    inviteRewardEnabled: Boolean(hackathon.inviteRewardEnabled),
+    inviteRewardPoints: hackathon.inviteRewardPoints ?? 0,
+    inviteRewardText: hackathon.inviteRewardText || '',
+    inviteRewardMaxCount:
+      hackathon.inviteRewardMaxCount != null ? String(hackathon.inviteRewardMaxCount) : '',
+    published: hackathon.published ?? true,
+  };
+}
+
+function mergeSectionForm(
+  current: HackathonFormState,
+  source: HackathonFormState,
+  section: EditableSection,
+): HackathonFormState {
+  if (section === 'basic') {
+    return {
+      ...current,
+      title: source.title,
+      tagline: source.tagline,
+      description: source.description,
+      bannerUrl: source.bannerUrl,
+      portraitBannerUrl: source.portraitBannerUrl,
+      status: source.status,
+      channel: source.channel,
+      eventFormat: source.eventFormat,
+      isFeatured: source.isFeatured,
+      featuredOrder: source.featuredOrder,
+      startDate: source.startDate,
+      endDate: source.endDate,
+      registerStartAt: source.registerStartAt,
+      registerDeadline: source.registerDeadline,
+      location: source.location,
+      rules: source.rules,
+      prizes: source.prizes,
+      published: source.published,
+    };
+  }
+  if (section === 'registration') {
+    return {
+      ...current,
+      registrationMode: source.registrationMode,
+      registrationFields: cloneRegistrationFields(source.registrationFields),
+      registrationUrl: source.registrationUrl,
+      registrationLabel: source.registrationLabel,
+    };
+  }
+  return {
+    ...current,
+    submissionConfig: cloneSubmissionConfig(source.submissionConfig),
+    submissionDeadline: source.submissionDeadline,
+    submissionRequirements: source.submissionRequirements,
+  };
+}
+
+function isSectionDirty(
+  current: HackathonFormState,
+  baseline: HackathonFormState,
+  section: EditableSection,
+): boolean {
+  if (section === 'basic') {
+    return (
+      current.title !== baseline.title ||
+      current.tagline !== baseline.tagline ||
+      current.description !== baseline.description ||
+      current.bannerUrl !== baseline.bannerUrl ||
+      current.portraitBannerUrl !== baseline.portraitBannerUrl ||
+      current.status !== baseline.status ||
+      current.channel !== baseline.channel ||
+      current.eventFormat !== baseline.eventFormat ||
+      current.isFeatured !== baseline.isFeatured ||
+      current.featuredOrder !== baseline.featuredOrder ||
+      current.startDate !== baseline.startDate ||
+      current.endDate !== baseline.endDate ||
+      current.registerStartAt !== baseline.registerStartAt ||
+      current.registerDeadline !== baseline.registerDeadline ||
+      current.location !== baseline.location ||
+      current.rules !== baseline.rules ||
+      current.prizes !== baseline.prizes ||
+      current.published !== baseline.published
+    );
+  }
+  if (section === 'registration') {
+    if (current.registrationMode !== baseline.registrationMode) return true;
+    if (current.registrationMode === 'external') {
+      return (
+        current.registrationUrl !== baseline.registrationUrl ||
+        current.registrationLabel !== baseline.registrationLabel
+      );
+    }
+    return JSON.stringify(current.registrationFields) !== JSON.stringify(baseline.registrationFields);
+  }
+  return (
+    current.submissionDeadline !== baseline.submissionDeadline ||
+    current.submissionRequirements !== baseline.submissionRequirements ||
+    JSON.stringify(current.submissionConfig) !== JSON.stringify(baseline.submissionConfig)
+  );
+}
+
+function buildBasicPayload(state: HackathonFormState): UpdateHackathonRequest {
+  return {
+    title: state.title,
+    tagline: state.tagline.trim() || null,
+    description: state.description,
+    bannerUrl: state.bannerUrl,
+    portraitBannerUrl: state.portraitBannerUrl.trim() || null,
+    status: state.status,
+    channel: state.channel,
+    eventFormat: state.eventFormat || null,
+    isFeatured: Boolean(state.isFeatured),
+    featuredOrder: state.featuredOrder,
+    startDate: toISOString(state.startDate)!,
+    endDate: toISOString(state.endDate)!,
+    registerStartAt: toISOString(state.registerStartAt) || null,
+    registerDeadline: toISOString(state.registerDeadline) || null,
+    location: state.location,
+    rules: state.rules,
+    prizes: state.prizes,
+    // published 必须始终随「基础信息」提交: 下架开关在「基础信息」里, 编辑态也要能改。
+    published: Boolean(state.published),
+  };
+}
+
+function buildRegistrationPayload(state: HackathonFormState): UpdateHackathonRequest {
+  if (state.registrationMode === 'external') {
+    return {
+      registrationMode: state.registrationMode,
+      registrationUrl: state.registrationUrl.trim(),
+      registrationLabel: state.registrationLabel,
+    };
+  }
+  return {
+    registrationMode: state.registrationMode,
+    registrationFields: normalizeFields(cloneRegistrationFields(state.registrationFields)),
+  };
+}
+
+function buildSubmissionPayload(state: HackathonFormState): UpdateHackathonRequest {
+  return {
+    submissionConfig: cloneSubmissionConfig(state.submissionConfig),
+    submissionDeadline: toISOString(state.submissionDeadline) || null,
+    submissionRequirements: state.submissionRequirements,
+  };
+}
+
+function buildSectionPayload(state: HackathonFormState, section: EditableSection): UpdateHackathonRequest {
+  if (section === 'basic') return buildBasicPayload(state);
+  if (section === 'registration') return buildRegistrationPayload(state);
+  return buildSubmissionPayload(state);
+}
+
+function buildCreatePayload(state: HackathonFormState): CreateHackathonRequest {
+  const maxCountRaw = state.inviteRewardMaxCount.trim();
+  return {
+    ...state,
+    eventFormat: state.eventFormat || null,
+    tagline: state.tagline.trim() || null,
+    portraitBannerUrl: state.portraitBannerUrl.trim() || null,
+    startDate: toISOString(state.startDate)!,
+    endDate: toISOString(state.endDate)!,
+    registerStartAt: toISOString(state.registerStartAt) || null,
+    registerDeadline: toISOString(state.registerDeadline) || null,
+    submissionDeadline: toISOString(state.submissionDeadline) || null,
+    submissionConfig: cloneSubmissionConfig(state.submissionConfig),
+    registrationFields: normalizeFields(cloneRegistrationFields(state.registrationFields)),
+    registrationUrl: state.registrationUrl.trim(),
+    allowInvitations: Boolean(state.allowInvitations),
+    inviteRewardEnabled: Boolean(state.allowInvitations && state.inviteRewardEnabled),
+    inviteRewardPoints: Number(state.inviteRewardPoints) || 0,
+    inviteRewardText: state.inviteRewardText.trim() || null,
+    inviteRewardMaxCount: maxCountRaw ? Number(maxCountRaw) || 0 : null,
+    published: Boolean(state.published),
+  };
+}
+
+function SectionScopeNotice({
+  section,
+  dirty,
+  otherDirtyLabels,
+  saving,
+  onDiscard,
+}: {
+  section: EditableSection;
+  dirty: boolean;
+  otherDirtyLabels: string[];
+  saving: boolean;
+  onDiscard: () => void;
+}) {
+  const meta = SECTION_META[section];
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="rounded-xl border border-neutral-200 bg-neutral-50/70 px-4 py-3 text-xs text-neutral-600 space-y-2"
+    >
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-neutral-900">生效范围 · {meta.label}</span>
+            {dirty && (
+              <span className="inline-flex items-center rounded-full bg-warning-100 px-2 py-0.5 text-[11px] font-semibold text-warning-700">
+                本区有未保存修改
+              </span>
+            )}
+          </div>
+          <p className="leading-relaxed">{meta.scopeSummary}</p>
+        </div>
+        {dirty && (
+          <button
+            type="button"
+            onClick={onDiscard}
+            disabled={saving}
+            className={`${ADMIN_OUTLINE_BUTTON_CLASS} shrink-0 self-start sm:self-center`}
+          >
+            取消本区修改
+          </button>
+        )}
+      </div>
+      {otherDirtyLabels.length > 0 && (
+        <div className="rounded-lg border border-warning-500/30 bg-warning-100/70 px-3 py-2 text-warning-700 font-medium">
+          其他栏目有未保存草稿：{otherDirtyLabels.join('、')}（点击「{meta.saveButtonLabel}」不会发布这些草稿，草稿将继续保留）
+        </div>
+      )}
+    </div>
+  );
 }
 
 interface PosterPreset {
@@ -182,7 +508,7 @@ function PosterSlotEditor({
       />
       {isRealCoverImage(value) ? (
         <div className={`${previewFrameClass} rounded-xl overflow-hidden border border-neutral-200 bg-neutral-100`}>
-          <img src={value} alt={previewAlt} className="w-full h-full object-cover" />
+          <img src={posterImage(value)} alt={previewAlt} className="w-full h-full object-cover" />
         </div>
       ) : (
         <div className={`${previewFrameClass} rounded-xl border border-dashed border-neutral-300 bg-neutral-100/70 flex items-center justify-center px-3 text-center text-[11px] text-neutral-500`}>
@@ -218,55 +544,82 @@ export function AdminHackathonsPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<Workspace>('basic');
+  const [imageBusy, setImageBusy] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [savedForm, setSavedForm] = useState(emptyForm);
+  const [pendingLeave, setPendingLeave] = useState(false);
   const [pendingCancel, setPendingCancel] = useState<AdminHackathon | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AdminHackathon | null>(null);
   const routeParams = useParams<{ id: string }>();
   const navigate = useNavigate();
   const editId = searchParams.get('edit') ?? routeParams.id ?? null;
+  const prevEditIdRef = useRef<string | null>(editId);
 
-  const { data: hackathons, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['admin-hackathons'],
-    queryFn: () => hackathonsApi.getAll({ includeUnpublished: true }),
+  const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const { data: results, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-hackathons', page, search],
+    queryFn: () => hackathonsApi.getAll({ includeUnpublished: true, page, search: search || undefined }),
   });
+  const hackathons = results?.slice(0, 20);
+  const hasNext = (results?.length ?? 0) > 20;
+  const match = results?.find(item => item.id === editId);
+  const detail = useQuery({
+    queryKey: ['hackathon', editId, 'admin'],
+    queryFn: () => hackathonsApi.getById(editId!, { includeUnpublished: true }),
+    enabled: !!editId && editingId !== editId && !match && !isLoading,
+  });
+  const editingActivity = match ?? detail.data;
 
   useEffect(() => {
-    if (!editId && editingId) {
+    const prevEditId = prevEditIdRef.current;
+    prevEditIdRef.current = editId;
+    if (prevEditId && !editId && editingId) {
       setEditingId(null);
       setIsCreating(false);
       setWorkspace('basic');
       setForm(emptyForm());
+      setSavedForm(emptyForm());
+      setPendingLeave(false);
       return;
     }
-    if (editId && hackathons) {
-      const hackathon = hackathons.find((item) => item.id === editId);
-      // 列表里点「报名人员 / 邀请记录」时 startEdit 已切好页签并写入 editId,
-      // 这里只处理直接打开 /admin/hackathons/:id 的深链接, 避免把页签重置回基础信息
-      if (hackathon && editingId !== hackathon.id) startEdit(hackathon);
-    }
-  }, [editId, hackathons, editingId]);
+    if (editId && editingActivity && editingId !== editId) startEdit(editingActivity);
+  }, [editId, editingActivity, editingId]);
 
   const createMutation = useMutation({
-    mutationFn: (payload: ReturnType<typeof buildPayload>) => hackathonsApi.create(payload),
+    mutationFn: (payload: CreateHackathonRequest) => hackathonsApi.create(payload),
     onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ['admin-hackathons'] });
       queryClient.invalidateQueries({ queryKey: ['hackathons'] });
       startEdit(created, 'registration');
       showToast('黑客松已创建，请继续配置报名表单；报名截止时间与海报在「基础信息」里设置', 'success');
     },
-    onError: (error: { response?: { data?: { message?: string } } }) => showToast(error?.response?.data?.message ?? '创建失败', 'error'),
+    onError: (err: unknown) => showToast(extractErrorMessage(err, '创建失败'), 'error'),
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: ReturnType<typeof buildPayload> }) => hackathonsApi.update(id, payload),
-    onSuccess: (updated, { id }) => {
+    mutationFn: ({ id, payload }: { id: string; section: EditableSection; payload: UpdateHackathonRequest }) =>
+      hackathonsApi.update(id, payload),
+    onSuccess: (updated, { id, section }) => {
       queryClient.invalidateQueries({ queryKey: ['admin-hackathons'] });
       queryClient.invalidateQueries({ queryKey: ['hackathons'] });
       queryClient.invalidateQueries({ queryKey: ['hackathon', id] });
-      startEdit(updated, workspace);
-      showToast('黑客松设置已保存', 'success');
+      if (editingId !== id) return;
+      const serverForm = hackathonToForm(updated as AdminHackathon);
+      const otherDirtyLabels = EDITABLE_SECTIONS
+        .filter((key) => key !== section && isSectionDirty(form, serverForm, key))
+        .map((key) => SECTION_META[key].label);
+      setSavedForm(serverForm);
+      setForm((current) => mergeSectionForm(current, serverForm, section));
+      showToast(
+        otherDirtyLabels.length > 0
+          ? `${SECTION_META[section].savedToastLabel}，未提交的「${otherDirtyLabels.join('、')}」草稿已保留`
+          : SECTION_META[section].savedToastLabel,
+        'success',
+      );
     },
-    onError: (error: { response?: { data?: { message?: string } } }) => showToast(error?.response?.data?.message ?? '保存失败', 'error'),
+    onError: (err: unknown) => showToast(extractErrorMessage(err, '保存失败'), 'error'),
   });
 
   const cancelMutation = useApiMutation({
@@ -274,7 +627,10 @@ export function AdminHackathonsPage() {
     successMessage: '黑客松已取消，报名与作品记录已保留',
     invalidateKeys: [['admin-hackathons'], ['hackathons']],
     onSuccess: (_, id) => {
-      if (editingId === id) setForm((current) => ({ ...current, status: 'cancelled' }));
+      if (editingId === id) {
+        setForm((current) => ({ ...current, status: 'cancelled' }));
+        setSavedForm((current) => ({ ...current, status: 'cancelled' }));
+      }
     },
   });
 
@@ -296,44 +652,23 @@ export function AdminHackathonsPage() {
     },
   });
 
+  function startCreate() {
+    setEditingId(null);
+    setIsCreating(true);
+    setWorkspace('basic');
+    setForm(emptyForm());
+    setSavedForm(emptyForm());
+    setPendingLeave(false);
+  }
+
   function startEdit(hackathon: AdminHackathon, tab: Workspace = 'basic') {
     setEditingId(hackathon.id);
     setIsCreating(true);
     setWorkspace(tab);
+    setPendingLeave(false);
     if (routeParams.id !== hackathon.id) navigate(`/admin/hackathons/${hackathon.id}`);
-    setForm({
-      title: hackathon.title,
-      tagline: hackathon.tagline || '',
-      description: hackathon.description,
-      bannerUrl: hackathon.bannerUrl || '',
-      portraitBannerUrl: hackathon.portraitBannerUrl || '',
-      status: hackathon.status,
-      channel: hackathon.channel ?? 'open',
-      eventFormat: hackathon.eventFormat ?? '',
-      isFeatured: Boolean(hackathon.isFeatured),
-      featuredOrder: hackathon.featuredOrder ?? 0,
-      startDate: toDateTimeLocal(hackathon.startDate),
-      endDate: toDateTimeLocal(hackathon.endDate),
-      registerStartAt: toDateTimeLocal(hackathon.registerStartAt),
-      registerDeadline: toDateTimeLocal(hackathon.registerDeadline),
-      submissionDeadline: toDateTimeLocal(hackathon.submissionDeadline),
-      location: hackathon.location || '',
-      rules: hackathon.rules || '',
-      submissionRequirements: hackathon.submissionRequirements || '',
-      submissionConfig: hackathon.submissionConfig ?? defaultSubmissionConfig(),
-      prizes: hackathon.prizes || '',
-      registrationMode: hackathon.registrationMode ?? (hackathon.registrationUrl ? 'external' : 'internal'),
-      registrationFields: (hackathon.registrationFields ?? []).map((field) => ({ ...field, options: field.options ? [...field.options] : undefined })),
-      registrationUrl: hackathon.registrationUrl || '',
-      registrationLabel: hackathon.registrationLabel || '',
-      allowInvitations: Boolean(hackathon.allowInvitations),
-      inviteRewardEnabled: Boolean(hackathon.inviteRewardEnabled),
-      inviteRewardPoints: hackathon.inviteRewardPoints ?? 0,
-      inviteRewardText: hackathon.inviteRewardText || '',
-      inviteRewardMaxCount:
-        hackathon.inviteRewardMaxCount != null ? String(hackathon.inviteRewardMaxCount) : '',
-      published: hackathon.published ?? true,
-    });
+    setForm(hackathonToForm(hackathon));
+    setSavedForm(hackathonToForm(hackathon));
   }
 
   function resetForm() {
@@ -341,77 +676,137 @@ export function AdminHackathonsPage() {
     setIsCreating(false);
     setWorkspace('basic');
     setForm(emptyForm());
+    setSavedForm(emptyForm());
+    setPendingLeave(false);
     navigate('/admin/hackathons');
   }
 
-  function buildPayload() {
-    const maxCountRaw = form.inviteRewardMaxCount.trim();
-    return {
-      ...form,
-      eventFormat: form.eventFormat || null,
-      tagline: form.tagline.trim() || null,
-      portraitBannerUrl: form.portraitBannerUrl.trim() || null,
-      startDate: toISOString(form.startDate)!,
-      endDate: toISOString(form.endDate)!,
-      registerStartAt: toISOString(form.registerStartAt) || null,
-      registerDeadline: toISOString(form.registerDeadline) || null,
-      submissionDeadline: toISOString(form.submissionDeadline) || null,
-      allowInvitations: Boolean(form.allowInvitations),
-      inviteRewardEnabled: Boolean(form.allowInvitations && form.inviteRewardEnabled),
-      inviteRewardPoints: Number(form.inviteRewardPoints) || 0,
-      inviteRewardText: form.inviteRewardText.trim() || null,
-      inviteRewardMaxCount: maxCountRaw ? Number(maxCountRaw) || 0 : null,
-      // published 必须始终随表单提交: 下架开关在「基础信息」里, 编辑态也要能改,
-      // 所以不要放进下面 editingId 的 undefined 分支。
-      published: Boolean(form.published),
-      ...(editingId ? {
-        allowInvitations: undefined,
-        inviteRewardEnabled: undefined,
-        inviteRewardPoints: undefined,
-        inviteRewardText: undefined,
-        inviteRewardMaxCount: undefined,
-      } : {}),
-    };
-  }
-
-  function handleSave() {
-    if (!form.title.trim() || !form.description.trim()) {
-      showToast('请填写标题和活动介绍', 'error');
-      return;
+  function validateBasicSection(state: HackathonFormState, effectiveSubmissionDeadline: string): string | null {
+    if (!state.title.trim() || !state.description.trim()) {
+      return '请填写标题和赛事介绍';
     }
-    const start = new Date(form.startDate);
-    const end = new Date(form.endDate);
+    const start = new Date(state.startDate);
+    const end = new Date(state.endDate);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
-      showToast('请填写有效时间，结束时间必须晚于开始时间', 'error');
-      return;
+      return '请填写有效时间，结束时间必须晚于开始时间';
     }
-    if (form.registerStartAt && new Date(form.registerStartAt) >= new Date(form.registerDeadline || form.endDate)) {
-      showToast('报名开始时间必须早于报名截止时间', 'error');
-      return;
+    if (state.registerStartAt && new Date(state.registerStartAt) >= new Date(state.registerDeadline || state.endDate)) {
+      return '报名开始时间必须早于报名截止时间';
     }
-    if (form.registerDeadline && new Date(form.registerDeadline) > end) {
-      showToast('报名截止时间不能晚于活动结束时间', 'error');
-      return;
+    if (state.registerDeadline && new Date(state.registerDeadline) > end) {
+      return '报名截止时间不能晚于活动结束时间';
     }
-    if (form.submissionDeadline && (new Date(form.submissionDeadline) < start || new Date(form.submissionDeadline) > end)) {
-      showToast('作品提交截止时间必须位于活动周期内', 'error');
-      return;
+    if (effectiveSubmissionDeadline && (new Date(effectiveSubmissionDeadline) < start || new Date(effectiveSubmissionDeadline) > end)) {
+      return '作品提交截止时间必须位于活动周期内';
     }
-    if (form.registrationMode === 'external' && !form.registrationUrl.trim()) {
-      showToast('外部报名方式需要填写外链 URL', 'error');
-      return;
-    }
-    const fieldError = validateRegistrationFields(form.registrationFields);
-    if (form.registrationMode === 'internal' && fieldError) {
-      showToast(fieldError, 'error');
-      return;
-    }
-    const payload = buildPayload();
-    if (editingId) updateMutation.mutate({ id: editingId, payload });
-    else createMutation.mutate(payload);
+    return null;
   }
 
-  const saving = createMutation.isPending || updateMutation.isPending;
+  function validateRegistrationSection(state: HackathonFormState): string | null {
+    if (state.registrationMode === 'external') {
+      try {
+        const url = new URL(state.registrationUrl.trim());
+        if (!['https:', 'http:'].includes(url.protocol)) throw new Error();
+      } catch {
+        return '外部报名需要填写有效的 http 或 https 链接';
+      }
+    }
+    const fieldError = validateRegistrationFields(state.registrationFields);
+    if (state.registrationMode === 'internal' && fieldError) {
+      return fieldError;
+    }
+    return null;
+  }
+
+  function validateSubmissionSection(state: HackathonFormState, effectiveStartDate: string, effectiveEndDate: string): string | null {
+    if (!state.submissionDeadline) return null;
+    const start = new Date(effectiveStartDate);
+    const end = new Date(effectiveEndDate);
+    const deadline = new Date(state.submissionDeadline);
+    if (Number.isNaN(deadline.getTime())) {
+      return '请填写有效的作品提交截止时间';
+    }
+    if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && (deadline < start || deadline > end)) {
+      return '作品提交截止时间必须位于活动周期内';
+    }
+    return null;
+  }
+
+  function discardSectionDraft(section: EditableSection) {
+    setForm((current) => mergeSectionForm(current, savedForm, section));
+    showToast(`已取消「${SECTION_META[section].label}」未保存修改`, 'info');
+  }
+
+  function handleSave(section: EditableSection) {
+    if (imageBusy) return;
+    if (editingId) {
+      const errorMessage =
+        section === 'basic'
+          ? validateBasicSection(form, savedForm.submissionDeadline)
+          : section === 'registration'
+            ? validateRegistrationSection(form)
+            : validateSubmissionSection(form, savedForm.startDate, savedForm.endDate);
+      if (errorMessage) {
+        showToast(errorMessage, 'error');
+        return;
+      }
+      updateMutation.mutate({
+        id: editingId,
+        section,
+        payload: buildSectionPayload(form, section),
+      });
+      return;
+    }
+
+    const basicError = validateBasicSection(form, form.submissionDeadline);
+    if (basicError) {
+      setWorkspace('basic');
+      showToast(basicError, 'error');
+      return;
+    }
+    const registrationError = validateRegistrationSection(form);
+    if (registrationError) {
+      setWorkspace('registration');
+      showToast(registrationError, 'error');
+      return;
+    }
+    const submissionError = validateSubmissionSection(form, form.startDate, form.endDate);
+    if (submissionError) {
+      setWorkspace('submission');
+      showToast(submissionError, 'error');
+      return;
+    }
+    createMutation.mutate(buildCreatePayload(form));
+  }
+
+  const dirtySections: Record<EditableSection, boolean> = {
+    basic: isSectionDirty(form, savedForm, 'basic'),
+    registration: isSectionDirty(form, savedForm, 'registration'),
+    submission: isSectionDirty(form, savedForm, 'submission'),
+  };
+  const dirtySectionLabels = EDITABLE_SECTIONS
+    .filter((key) => dirtySections[key])
+    .map((key) => SECTION_META[key].label);
+  const hasAnyUnsavedDraft = dirtySectionLabels.length > 0;
+  const otherDirtyLabelsFor = (section: EditableSection) =>
+    EDITABLE_SECTIONS
+      .filter((key) => key !== section && dirtySections[key])
+      .map((key) => SECTION_META[key].label);
+
+  function handleHeaderToggle() {
+    if (!isCreating) {
+      startCreate();
+      return;
+    }
+    if (hasAnyUnsavedDraft) {
+      setPendingLeave(true);
+      return;
+    }
+    resetForm();
+  }
+
+  const saving = imageBusy || createMutation.isPending || updateMutation.isPending;
+  const isAudienceView = !isCreating && !editId && searchParams.get('view') === 'audience';
   const matchedLandscapeIndex = HACKATHON_POSTER_PRESETS.findIndex((preset) => preset.url === form.bannerUrl);
   const pairedPortraitPreset =
     matchedLandscapeIndex >= 0 ? HACKATHON_PORTRAIT_POSTER_PRESETS[matchedLandscapeIndex] : undefined;
@@ -422,14 +817,25 @@ export function AdminHackathonsPage() {
         eyebrow="Admin · Hackathons"
         title="黑客松管理"
         actions={
-          <button
-            type="button"
-            onClick={() => (isCreating ? resetForm() : setIsCreating(true))}
-            className={ADMIN_ACTION_BUTTON_CLASS}
-          >
-            {isCreating ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            {isCreating ? '返回活动列表' : '新增黑客松'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!isCreating && (
+              <Link
+                to={isAudienceView ? '/admin/hackathons' : '/admin/hackathons?view=audience'}
+                className={ADMIN_OUTLINE_BUTTON_CLASS}
+              >
+                <Users className="w-4 h-4" />
+                {isAudienceView ? '活动列表' : '报名库'}
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={handleHeaderToggle}
+              className={ADMIN_ACTION_BUTTON_CLASS}
+            >
+              {isCreating ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              {isCreating ? '返回活动列表' : '新增黑客松'}
+            </button>
+          </div>
         }
       />
 
@@ -438,11 +844,12 @@ export function AdminHackathonsPage() {
           <div className="sticky top-16 z-10 rounded-t-2xl bg-neutral-0 px-5 pt-4 md:px-6 border-b border-neutral-200">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-neutral-900 line-clamp-2">{editingId ? `编辑 · ${form.title}` : '新增黑客松'}</div>
+                <div className="text-sm font-semibold text-neutral-900 line-clamp-2">{editingId ? `编辑 · ${savedForm.title || form.title}` : '新增黑客松'}</div>
                 {editingId ? (
                   <div className="mt-2 flex flex-wrap gap-3 text-xs font-medium text-brand-700">
                     <Link to={`/admin/hackathons/${editingId}/people`} className="hover:underline">查看报名与邀请统计</Link>
                     <Link to={`/admin/hackathons/${editingId}/people?tab=submissions`} className="hover:underline">查看参赛作品</Link>
+                    <Link to={`/admin/hackathons/${editingId}/people?tab=audience`} className="hover:underline">报名库</Link>
                   </div>
                 ) : <p className="mt-1 text-xs text-neutral-500">先填写活动信息并创建，再配置报名、作品和邀请规则。</p>}
               </div>
@@ -453,41 +860,66 @@ export function AdminHackathonsPage() {
               onChange={(key) => setWorkspace(key as Workspace)}
               ariaLabel="活动配置"
               idPrefix="admin-hackathon"
-              items={WORKSPACES.map((item) => ({
-                ...item,
-                disabled: !editingId && (item.key === 'invitations' || item.key === 'judges'),
-              }))}
+              items={WORKSPACES.map((item) => {
+                const isDirtyTab =
+                  Boolean(editingId) &&
+                  (item.key === 'basic' || item.key === 'registration' || item.key === 'submission') &&
+                  dirtySections[item.key];
+                return {
+                  ...item,
+                  label: isDirtyTab ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>{item.label}</span>
+                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warning-500" />
+                    </span>
+                  ) : (
+                    item.label
+                  ),
+                  disabled: (imageBusy && item.key !== workspace) || (!editingId && ['invitations', 'judges', 'announcements'].includes(item.key)),
+                };
+              })}
               className="flex gap-1 overflow-x-auto border-b border-neutral-200/80"
               itemClassName={(_, active) => `shrink-0 px-3.5 py-2.5 text-xs font-semibold flex items-center gap-1.5 border-b-2 transition-colors disabled:opacity-40 ${active ? 'border-brand-700 text-brand-900' : 'border-transparent text-neutral-500 hover:text-neutral-900'}`}
             />
           </div>
-          <div className="p-5 md:p-6">
+          <div key={editingId || "new"} className="p-5 md:p-6">
             <TabPanel value={workspace} tabKey="basic" idPrefix="admin-hackathon">
-              <form id="hackathon-basic-form" onSubmit={(event: FormEvent) => { event.preventDefault(); handleSave(); }} className="space-y-5">
+              <form id="hackathon-basic-form" onSubmit={(event: FormEvent) => { event.preventDefault(); handleSave('basic'); }} className="space-y-5">
+                {editingId && (
+                  <SectionScopeNotice
+                    section="basic"
+                    dirty={dirtySections.basic}
+                    otherDirtyLabels={otherDirtyLabelsFor('basic')}
+                    saving={saving}
+                    onDiscard={() => discardSectionDraft('basic')}
+                  />
+                )}
                 <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
-                  <AdminField label="标题" value={form.title} onChange={(title) => setForm({ ...form, title })} required />
+                  <AdminField label="标题" value={form.title} onChange={(title) => setForm((current) => ({ ...current, title }))} required />
                   <AdminSelect label="举办方式" value={form.eventFormat} onChange={(eventFormat) => setForm((current) => ({ ...current, eventFormat: eventFormat as typeof form.eventFormat }))} options={[{ value: '', label: '未设置（沿用地点）' }, { value: 'online', label: '线上' }, { value: 'offline', label: '线下' }, { value: 'hybrid', label: '线上 + 线下' }]} />
-                  <AdminField label="地点" value={form.location} onChange={(location) => setForm({ ...form, location })} />
-                  <AdminSelect label="流程状态" value={form.status} onChange={(status) => setForm({ ...form, status: status as HackathonStatus })} options={STATUS_OPTIONS.map((status) => ({ value: status, label: STATUS_LABELS[status] }))} />
-                  <AdminSelect label="渠道" value={form.channel} onChange={(channel) => setForm({ ...form, channel: channel as HackathonChannel })} options={[{ value: 'open', label: '自由报名' }, { value: 'partner', label: '合作' }]} />
+                  <AdminField label="地点" value={form.location} onChange={(location) => setForm((current) => ({ ...current, location }))} />
+                  <AdminSelect label="流程状态" value={form.status} onChange={(status) => setForm((current) => ({ ...current, status: status as HackathonStatus }))} options={STATUS_OPTIONS.map((status) => ({ value: status, label: STATUS_LABELS[status] }))} />
+                  <AdminSelect label="渠道" value={form.channel} onChange={(channel) => setForm((current) => ({ ...current, channel: channel as HackathonChannel }))} options={[{ value: 'open', label: '自由报名' }, { value: 'partner', label: '合作' }]} />
                 </div>
 
                 <div className="grid md:grid-cols-2 gap-4">
-                  <AdminField label="开始时间" type="datetime-local" value={form.startDate} onChange={(startDate) => setForm({ ...form, startDate })} required />
-                  <AdminField label="结束时间" type="datetime-local" value={form.endDate} onChange={(endDate) => setForm({ ...form, endDate })} required />
-                  <AdminField label="报名开始（选填，留空立即开放）" type="datetime-local" value={form.registerStartAt} onChange={(registerStartAt) => setForm({ ...form, registerStartAt })} />
-                  <AdminField label="报名截止（选填）" type="datetime-local" value={form.registerDeadline} onChange={(registerDeadline) => setForm({ ...form, registerDeadline })} />
+                  <AdminField label="开始时间" type="datetime-local" value={form.startDate} onChange={(startDate) => setForm((current) => ({ ...current, startDate }))} required />
+                  <AdminField label="结束时间" type="datetime-local" value={form.endDate} onChange={(endDate) => setForm((current) => ({ ...current, endDate }))} required />
+                  <AdminField label="报名开始（选填，留空立即开放）" type="datetime-local" value={form.registerStartAt} onChange={(registerStartAt) => setForm((current) => ({ ...current, registerStartAt }))} />
+                  <AdminField label="报名截止（选填）" type="datetime-local" value={form.registerDeadline} onChange={(registerDeadline) => setForm((current) => ({ ...current, registerDeadline }))} />
                 </div>
                 <p className="text-xs text-neutral-500">输入时间按当前设备时区（{Intl.DateTimeFormat().resolvedOptions().timeZone}）保存，前台报名截止统一显示北京时间。活动开始、结束时间必填。报名截止留空时，报名开放至活动结束；作品截止在「作品设置」中配置。</p>
                 {(() => {
-                  const editing = editingId ? hackathons?.find((item) => item.id === editingId) : undefined;
+                  const editing = editingId
+                    ? results?.find((item) => item.id === editingId) ?? (detail.data?.id === editingId ? detail.data : undefined)
+                    : undefined;
                   const warnings = configWarnings(
                     {
                       status: form.status,
                       startDate: form.startDate,
                       endDate: form.endDate,
                       registerDeadline: form.registerDeadline,
-                      allowInvitations: editingId ? editing?.allowInvitations : form.allowInvitations,
+                      allowInvitations: editingId ? savedForm.allowInvitations : form.allowInvitations,
                       registrationCount: editing?._count?.registrations,
                     },
                     Date.now(),
@@ -505,7 +937,7 @@ export function AdminHackathonsPage() {
                     </div>
                   );
                 })()}
-                <MarkdownEditor label="活动介绍" value={form.description} onChange={(description) => setForm((current) => ({ ...current, description }))} required disabled={saving} />
+                <MarkdownEditor publicImages onBusyChange={setImageBusy} label="赛事介绍" value={form.description} onChange={(description) => setForm((current) => ({ ...current, description }))} required disabled={saving} />
 
                 <div className="flex flex-wrap items-center gap-4 rounded-xl border border-neutral-200 p-4">
                   <label className="flex items-center gap-2 text-sm font-medium">
@@ -598,40 +1030,80 @@ export function AdminHackathonsPage() {
                   </div>
                 </div>
 
-                <AdminField label="比赛规则" value={form.rules} onChange={(rules) => setForm({ ...form, rules })} multiline />
-                <AdminField label="奖项说明" value={form.prizes} onChange={(prizes) => setForm({ ...form, prizes })} multiline placeholder={"描述获奖权益与激励内容，例如：\n最佳工程奖：云端算力额度、官方专访与首页推荐\n优秀入围项目：官方电子证书与社区纪念周边"} />
-
+                <MarkdownEditor publicImages onBusyChange={setImageBusy} disabled={saving}
+                  label="比赛规则" value={form.rules} onChange={(rules) => setForm((current) => ({ ...current, rules }))} />
+                <MarkdownEditor publicImages onBusyChange={setImageBusy} disabled={saving}
+                  label="奖项说明" value={form.prizes} onChange={(prizes) => setForm((current) => ({ ...current, prizes }))}
+                  placeholder="可以用表格列出奖项、名额与奖励，或直接粘贴奖项海报" />
               </form>
             </TabPanel>
             <TabPanel value={workspace} tabKey="registration" idPrefix="admin-hackathon">
               <div className="space-y-6">
+                {editingId && (
+                  <SectionScopeNotice
+                    section="registration"
+                    dirty={dirtySections.registration}
+                    otherDirtyLabels={otherDirtyLabelsFor('registration')}
+                    saving={saving}
+                    onDiscard={() => discardSectionDraft('registration')}
+                  />
+                )}
                 {form.registrationMode === 'internal' && (
                   <p className="text-sm text-neutral-600">
                     开启邀请后，报名表会自动提供「推荐码（选填）」。邀请链接中的推荐码会自动带入。
                   </p>
                 )}
-                <RegistrationFormBuilder mode={form.registrationMode} fields={form.registrationFields} registrationUrl={form.registrationUrl} registrationLabel={form.registrationLabel} saving={saving} onModeChange={(registrationMode) => setForm({ ...form, registrationMode })} onFieldsChange={(registrationFields) => setForm({ ...form, registrationFields })} onUrlChange={(registrationUrl) => setForm({ ...form, registrationUrl })} onLabelChange={(registrationLabel) => setForm({ ...form, registrationLabel })} onSave={handleSave} />
+                <RegistrationFormBuilder
+                  mode={form.registrationMode}
+                  fields={form.registrationFields}
+                  registrationUrl={form.registrationUrl}
+                  registrationLabel={form.registrationLabel}
+                  saving={saving}
+                  onModeChange={(registrationMode) => setForm((current) => ({ ...current, registrationMode }))}
+                  onFieldsChange={(registrationFields) => setForm((current) => ({ ...current, registrationFields }))}
+                  onUrlChange={(registrationUrl) => setForm((current) => ({ ...current, registrationUrl }))}
+                  onLabelChange={(registrationLabel) => setForm((current) => ({ ...current, registrationLabel }))}
+                  onSave={() => handleSave('registration')}
+                />
 
               </div>
             </TabPanel>
             <TabPanel value={workspace} tabKey="submission" idPrefix="admin-hackathon">
-              <SubmissionSettings
-                config={form.submissionConfig}
-                deadline={form.submissionDeadline}
-                requirements={form.submissionRequirements}
-                saving={saving}
-                onConfigChange={(submissionConfig) => setForm((current) => ({ ...current, submissionConfig }))}
-                onDeadlineChange={(submissionDeadline) => setForm((current) => ({ ...current, submissionDeadline }))}
-                onRequirementsChange={(submissionRequirements) => setForm((current) => ({ ...current, submissionRequirements }))}
-                onSave={handleSave}
-              />
+              <div className="space-y-5">
+                {editingId && (
+                  <SectionScopeNotice
+                    section="submission"
+                    dirty={dirtySections.submission}
+                    otherDirtyLabels={otherDirtyLabelsFor('submission')}
+                    saving={saving}
+                    onDiscard={() => discardSectionDraft('submission')}
+                  />
+                )}
+                <SubmissionSettings
+                  config={form.submissionConfig}
+                  deadline={form.submissionDeadline}
+                  requirements={form.submissionRequirements}
+                  onBusyChange={setImageBusy}
+                  saving={saving}
+                  onConfigChange={(submissionConfig) => setForm((current) => ({ ...current, submissionConfig }))}
+                  onDeadlineChange={(submissionDeadline) => setForm((current) => ({ ...current, submissionDeadline }))}
+                  onRequirementsChange={(submissionRequirements) => setForm((current) => ({ ...current, submissionRequirements }))}
+                  onSave={() => handleSave('submission')}
+                />
+              </div>
             </TabPanel>
-            {/* 评委/赞助商面板此前全仓只有它自己的测试引用 —— 后台没有入口，
-                导致外部评委无法任命（assertCanJudge 要求非 admin 命中 Judge 记录），评审只能 admin 扛。 */}
+            <TabPanel value={workspace} tabKey="announcements" idPrefix="admin-hackathon" keepMounted>
+              {editingId && <AnnouncementsPanel
+                key={editingId}
+                active={workspace === 'announcements'}
+                hackathonId={editingId}
+                onBusyChange={setImageBusy}
+              />}
+            </TabPanel>
             <TabPanel value={workspace} tabKey="judges" idPrefix="admin-hackathon">
               {editingId ? (
                 <div className="space-y-6">
-                  <JudgesPanel hackathonId={editingId} />
+                  <JudgesPanel hackathonId={editingId} onBusyChange={setImageBusy} />
                   <SponsorsPanel hackathonId={editingId} />
                 </div>
               ) : (
@@ -640,12 +1112,13 @@ export function AdminHackathonsPage() {
             </TabPanel>
 
             <TabPanel value={workspace} tabKey="invitations" idPrefix="admin-hackathon">
-              {editingId && form.registrationMode === 'external' ? (
+              {editingId && savedForm.registrationMode === 'external' ? (
                 <p className="text-sm text-neutral-600">外部报名无法同步报名结果。使用站内报名后可设置推荐码、邀请统计和积分奖励。</p>
               ) : editingId ? (
                 <InvitationsPanel
+                  onBusyChange={setImageBusy}
                   hackathonId={editingId}
-                  hackathonTitle={form.title}
+                  hackathonTitle={savedForm.title || form.title}
                   allowInvitations={form.allowInvitations}
                   inviteRewardEnabled={form.inviteRewardEnabled}
                   inviteRewardPoints={form.inviteRewardPoints}
@@ -654,14 +1127,15 @@ export function AdminHackathonsPage() {
                     form.inviteRewardMaxCount.trim() ? Number(form.inviteRewardMaxCount) || 0 : null
                   }
                   onConfigSaved={(updated) => {
-                    setForm((current) => ({
-                      ...current,
+                    const patch = {
                       allowInvitations: Boolean(updated.allowInvitations),
                       inviteRewardEnabled: Boolean(updated.inviteRewardEnabled),
                       inviteRewardPoints: updated.inviteRewardPoints ?? 0,
                       inviteRewardText: updated.inviteRewardText ?? '',
                       inviteRewardMaxCount: updated.inviteRewardMaxCount == null ? '' : String(updated.inviteRewardMaxCount),
-                    }));
+                    };
+                    setForm((current) => ({ ...current, ...patch }));
+                    setSavedForm((current) => ({ ...current, ...patch }));
                   }}
                 />
               ) : (
@@ -672,7 +1146,22 @@ export function AdminHackathonsPage() {
         </section>
       )}
 
-      {!isCreating && <AdminPanel title={`全部黑客松 (${hackathons?.length ?? 0})`} subtitle="点击活动标题编辑配置，或直接查看报名、邀请统计和参赛作品。">
+      {editId && detail.isError && editingId !== editId && (
+        <QueryErrorState error={detail.error} onRetry={detail.refetch} title="加载活动配置失败" />
+      )}
+
+      {!isCreating && isAudienceView && <AudiencePanel />}
+
+      {!isCreating && !isAudienceView && <AdminPanel title={search ? '活动搜索结果' : '全部黑客松'} subtitle="点击活动标题编辑配置，或直接查看报名、邀请统计和参赛作品。">
+        <form className="mb-5 flex max-w-xl items-center gap-2" onSubmit={e => {
+          e.preventDefault(); setSearch(searchInput.trim()); setPage(1);
+        }}>
+          <input aria-label="搜索活动" className={ADMIN_INPUT_CLASS} value={searchInput} maxLength={200}
+            placeholder="活动标题、介绍或地点" onChange={e => setSearchInput(e.target.value)} />
+          <button type="submit" className={ADMIN_OUTLINE_BUTTON_CLASS}>搜索</button>
+          {(searchInput || search) && <button type="button" className={ADMIN_OUTLINE_BUTTON_CLASS}
+            onClick={() => { setSearch(''); setSearchInput(''); setPage(1); }}>重置</button>}
+        </form>
         {isError ? (
           <QueryErrorState
             error={error}
@@ -705,6 +1194,7 @@ export function AdminHackathonsPage() {
                       ['', '报名人员'],
                       ['?tab=invitations', '邀请统计'],
                       ['?tab=submissions', '参赛作品'],
+                      ['?tab=audience', '报名库'],
                     ] as const).map(([query, label]) => (
                       <button
                         key={label}
@@ -814,8 +1304,32 @@ export function AdminHackathonsPage() {
               </div>
             ))}
           </div>
-        ) : <div className="p-16 text-center text-sm text-neutral-500">暂无黑客松</div>}
+        ) : <div className="p-16 text-center text-sm text-neutral-500">{search ? '未找到匹配活动' : '暂无黑客松'}</div>}
+        {(hasNext || page > 1) && <div className="mt-4 flex items-center justify-end gap-3 text-xs">
+          <span>第 {page} 页</span>
+          <button type="button" className={ADMIN_OUTLINE_BUTTON_CLASS} disabled={page === 1 || isLoading}
+            onClick={() => setPage(page - 1)}>上一页</button>
+          <button type="button" className={ADMIN_OUTLINE_BUTTON_CLASS} disabled={!hasNext || isLoading}
+            onClick={() => setPage(page + 1)}>下一页</button>
+        </div>}
       </AdminPanel>}
+
+      <ConfirmDialog
+        open={pendingLeave}
+        onClose={() => setPendingLeave(false)}
+        onConfirm={() => {
+          resetForm();
+        }}
+        title="放弃未保存修改并返回列表？"
+        description={
+          dirtySectionLabels.length > 0
+            ? `以下栏目存在未保存草稿：${dirtySectionLabels.join('、')}。离开后这些改动不会写入服务器，将直接丢弃。`
+            : '当前存在未保存草稿，离开后不会写入服务器。'
+        }
+        variant="warning"
+        cancelText="继续编辑"
+        confirmText="放弃并返回"
+      />
 
       <ConfirmDialog
         open={!!pendingCancel}

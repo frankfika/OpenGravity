@@ -1,3 +1,4 @@
+import { MarkdownContent } from '../../components/MarkdownContent';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, ExternalLink, Github, Linkedin, Star, Users } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
@@ -53,7 +54,7 @@ export function InstructorDetailPage() {
         description={instructor.headline ?? instructor.bio ?? `${instructor.name} 的讲师主页`}
         path={`/instructors/${instructor.slug}`}
       />
-      <section className="border-b border-neutral-200/80 bg-neutral-0">
+      <section className="og-band">
         <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 md:py-14 lg:px-8">
           <Link to="/instructors" className="inline-flex items-center gap-1.5 text-sm text-neutral-500 hover:text-neutral-900 transition-colors">
             <ArrowLeft className="h-4 w-4" /> 返回讲师列表
@@ -119,7 +120,7 @@ export function InstructorDetailPage() {
         {instructor.bio && (
           <section className="mt-10 rounded-2xl border border-neutral-200/80 bg-neutral-0 p-6 sm:p-8 shadow-sm max-w-3xl">
             <h2 className="text-lg font-bold text-neutral-900">讲师简介</h2>
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-neutral-600">{instructor.bio}</p>
+            <MarkdownContent>{instructor.bio ?? ''}</MarkdownContent>
           </section>
         )}
 

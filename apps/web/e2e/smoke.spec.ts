@@ -2,7 +2,7 @@
  * 关键流 e2e smoke 测试
  *
  * 覆盖:
- *   1) 首页加载 + 8 段位渲染
+ *   1) 首页发现与搜索
  *   2) 课程列表 + 筛选
  *   3) 登录页可访问
  *   4) ⌘K 搜索弹层可开
@@ -41,9 +41,9 @@ test.describe('Smoke', () => {
       'X-Forwarded-For': isMobile ? '203.0.113.12' : '203.0.113.11',
     });
     await page.goto('/');
-    // 新首页(MidLand 式个人工作台)首屏包含 SecondPlanet 品牌入口与核心工作台内容,
+    // 首页使用 OpenGravity 默认品牌，
     // 等它渲染出来(桌面 worker 首次访问要付 Vite 冷编译成本)。
-    await expect(page.getByText(/SecondPlanet/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('banner').getByRole('link', { name: 'OpenGravity' })).toBeVisible({ timeout: 20_000 });
     // Give lazy sections and image requests time to settle before asserting the
     // full anonymous-home runtime surface, not just the initial document.
     await page.waitForLoadState('networkidle');
@@ -54,15 +54,16 @@ test.describe('Smoke', () => {
     expect(errorResponses, 'HTTP responses with status >= 400').toEqual([]);
   });
 
-  test('首页加载 + 发现画布目录', async ({ page }) => {
+  test('首页加载 + 搜索、精选与活动', async ({ page }) => {
     await page.goto('/');
     // 等 nav 出来(任何 main 元素)
     await expect(page.locator('main, header').first()).toBeVisible({ timeout: 10_000 });
     // 新首页内容由查询驱动(课程/黑客松/学位/讲师),等首屏请求收敛再断言文案,
     // 否则读到的是查询未完成的 loading 态。
     await page.waitForLoadState('networkidle').catch(() => {});
-    const body = await page.textContent('body');
-    expect(body).toMatch(/AI|课程|学位|黑客松|Learn/i);
+    await expect(page.getByRole('search')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '本周精选' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '黑客松', exact:true })).toBeVisible();
   });
 
   test('课程列表页 + 筛选区存在', async ({ page }) => {

@@ -1,30 +1,9 @@
-/**
- * Layout — P0-5 落地版
- *
- * 顶部 nav:沿用 P0-4 的结构(在 admin 入口前新增 theme toggle 按钮),
- * 不重写,只在 P0-4 基础上加 1 个按钮。
- *
- * 新增:
- *   - 右上角:theme toggle 按钮(☀️/🌙) — 切 <html class="dark"> + localStorage('theme')
- *   - 底部:全局 AI 助手 FAB（平板及桌面显示）
- *   - 移动端:4 宫格 bottom tab（发现/黑客松/课程/我的）
- *
- * 响应式:
- *   - < 768px (md-):bottom tab 显示，不重复显示 FAB
- *   - ≥ 768px (md+):bottom tab 隐藏,FAB 右下角
- *   - theme toggle:所有断点都显
- */
+import { useChatCapability } from '../hooks/useChatCapability';
+import { DiscoveryNav } from './DiscoveryNav';
+import { BrandContext, useBrandName } from '../lib/brand';
+import './DiscoveryNav.css';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import {
-  User as UserIcon,
-  LogOut,
-  Settings,
-  Sparkles,
-  Home,
-  Trophy,
-  BookOpen,
-  Search,
-} from 'lucide-react';
+import { User as UserIcon, LogOut, Settings, Home, Trophy, BookOpen, Search } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useAuthStore } from '../stores/authStore';
 import { useAuth } from '../lib/auth/AuthContext';
@@ -46,38 +25,17 @@ const WebAssistantDrawer = lazy(() =>
 export { initThemeFromStorage } from '../stores/themeStore';
 
 /**
- * useNavItems — 精简顶部主导航（只保留核心 3–4 个入口）
- */
-function useNavItems(aiCoursesEnabled: boolean): Array<{ label: string; path: string }> {
-  const items = [
-    { label: '黑客松', path: '/hackathons' },
-    { label: '课程', path: '/courses' },
-    { label: '学习路径', path: '/degrees' },
-    { label: 'AI 私教课', path: '/ai-courses' },
-  ];
-  return filterAiCourseNavigation(items, aiCoursesEnabled);
-}
-
-/**
  * useFooterColumns — footer 分栏（CMS / 数据库驱动）
  */
-function useFooterColumns(aiCoursesEnabled: boolean): Array<{ title: string; links: Array<{ label: string; path: string }> }> {
-  const { data } = useList<{ title: string; links: Array<{ label: string; path: string }>; isActive?: boolean }>('footer-columns');
-  if (data && data.length > 0) {
-    const configured = data
-      .filter((c) => c.isActive !== false)
-      .map((c) => ({
-        title: c.title,
-        links: (c.links ?? [])
-          .map((l) => ({ label: l.label, path: safeNavPath(l.path) }))
-          .filter((l) => l.path !== '#'),
-      }));
-    return configured.map((column) => ({
-      ...column,
-      links: filterAiCourseNavigation(column.links, aiCoursesEnabled),
-    }));
-  }
-  return [
+function useFooterColumns(
+  aiCoursesEnabled: boolean,
+): Array<{ title: string; links: Array<{ label: string; path: string }> }> {
+  const { data } = useList<{
+    title: string;
+    links: Array<{ label: string; path: string }>;
+    isActive?: boolean;
+  }>('footer-columns');
+  const defaults = [
     {
       title: '学习',
       links: [
@@ -90,7 +48,7 @@ function useFooterColumns(aiCoursesEnabled: boolean): Array<{ title: string; lin
     {
       title: '公司',
       links: [
-        { label: 'GitHub 主页', path: 'https://github.com/SecondPlanet' },
+        { label: 'GitHub 主页', path: 'https://github.com/frankfika/secondplanet' },
         { label: '关于我们', path: '/about' },
         { label: '企业培训', path: '/enterprise' },
       ],
@@ -105,6 +63,20 @@ function useFooterColumns(aiCoursesEnabled: boolean): Array<{ title: string; lin
       ],
     },
   ];
+  const columns = data?.length
+    ? data
+        .filter((c) => c.isActive !== false)
+        .map((c) => ({
+          title: c.title,
+          links: (c.links ?? [])
+            .map((l) => ({ label: l.label, path: safeNavPath(l.path) }))
+            .filter((l) => l.path !== '#'),
+        }))
+    : defaults;
+  return columns.map((column) => ({
+    ...column,
+    links: filterAiCourseNavigation(column.links, aiCoursesEnabled),
+  }));
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -116,14 +88,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const openWebAssistant = useWebAssistantStore((s) => s.openDrawer);
-  // 移动 tab "AI" 入口的 active 高亮(走 drawer.open 判定)
   const isAssistantOpen = useWebAssistantStore((s) => s.open);
+  const chat = useChatCapability(!!user);
+  const showAssistant = !!user && !chat.isLoading && chat.enabled;
   const aiCourseCapability = useAiCourseCapability();
   // Loading and errors fail closed so rollout links never flash before the
   // public capability (including runtime kill switch) is known.
   const aiCoursesEnabled = aiCourseCapability.data?.enabled === true;
 
-  // P1-9+: 点 FAB / 移动 tab AI 入口:已登录 → 打开 drawer;未登录 → 跳登录
+  // 从更多菜单或悬浮按钮打开助手。
   // 携带 state.from 让 LoginPage 登录后能恢复意图 (UX-AUDIT-2026-09-11 C-08)
   const handleOpenWebAssistant = () => {
     if (!user) {
@@ -150,11 +123,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
     setIsSearchOpen(false);
   }, [location.pathname]);
 
-  const navItems = useNavItems(aiCoursesEnabled);
+  const brand = useBrandName();
+  const home = location.pathname === '/';
   const returnPath = location.pathname + location.search + location.hash;
-  const authReturnPath = location.pathname.startsWith('/auth/') || location.pathname === '/login'
-    ? new URLSearchParams(location.search).get('from') ?? '/'
-    : returnPath;
+  const authReturnPath =
+    location.pathname.startsWith('/auth/') || location.pathname === '/login'
+      ? (new URLSearchParams(location.search).get('from') ?? '/')
+      : returnPath;
   const authQuery = `?from=${encodeURIComponent(authReturnPath)}`;
 
   const handleLogout = async () => {
@@ -165,7 +140,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     } finally {
       // 即使服务端暂时不可用，也要清掉本地 AI 会话并离开私有页面。
       useAuthStore.getState().clearAuth();
-      useWebAssistantStore.getState().reset();
       navigate('/');
     }
   };
@@ -177,225 +151,148 @@ export function Layout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-neutral-50 font-sans text-neutral-900 dark:bg-neutral-50 dark:text-neutral-900 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
-      {/* 跳到主内容: 键盘用户第一个 Tab 即可跳过导航 */}
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-neutral-900 focus:text-neutral-0 focus:text-xs focus:font-bold focus:uppercase focus:tracking-widest"
+    <BrandContext.Provider value={brand}>
+      <div
+        className={cn(
+          'min-h-screen font-sans text-neutral-900',
+          home ? 'bg-neutral-0' : 'bg-neutral-50 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0',
+        )}
       >
-        跳到主内容
-      </a>
-      {/* ============================================================
-       * 顶部极简磨砂无边框导航
-       * ============================================================ */}
-      <header className="sticky top-0 z-50 bg-neutral-50/85 dark:bg-neutral-50/85 backdrop-blur-xl border-b border-neutral-200/40">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <Link to="/" className="inline-flex shrink-0 items-center gap-2 text-base tracking-tight group">
-            <span className="w-7 h-7 bg-brand-500 flex items-center justify-center text-ink-fg rounded-full motion-safe:transition-transform motion-safe:group-hover:scale-105">
-              <Sparkles className="w-3.5 h-3.5" />
-            </span>
-            <span className="whitespace-nowrap text-[15px] font-semibold tracking-tight text-neutral-900">
-              SecondPlanet
-            </span>
-          </Link>
-
-          <nav className="hidden md:flex items-center justify-center gap-7 text-sm" aria-label="主导航">
-            {navItems.map((item) => {
-              const active = isActive(item.path);
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'transition-colors whitespace-nowrap py-1',
-                    active
-                      ? 'text-brand-900 font-semibold'
-                      : 'text-neutral-600 hover:text-neutral-900 font-normal',
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="flex items-center justify-end gap-1.5">
-            <IconButton
-              variant="default"
-              className="hidden md:flex"
-              onClick={() => setIsSearchOpen(true)}
-              aria-label="打开搜索(⌘K)"
-              title="搜索(⌘K)"
-            >
-              <Search className="w-4 h-4" />
-            </IconButton>
-
-            {user ? (
-              <>
-                <Link
-                  to="/dashboard"
-                  className={cn(
-                    'hidden md:inline-flex shrink-0 whitespace-nowrap items-center px-2.5 py-1.5 text-sm transition-colors',
-                    isActive('/dashboard')
-                      ? 'text-brand-900 font-semibold'
-                      : 'text-neutral-600 hover:text-neutral-900',
-                  )}
-                >
-                  我的学习
-                </Link>
-                <Link
-                  to="/profile"
-                  className="flex shrink-0 whitespace-nowrap items-center gap-2 text-xs font-medium pl-1 pr-2 py-1 min-h-[44px] rounded-full hover:bg-neutral-100/80 transition-colors"
-                  aria-label={`个人中心:${user.name}`}
-                >
-                  <div className="w-6 h-6 bg-brand-700 flex items-center justify-center text-ink-fg text-xs font-semibold rounded-full shrink-0">
-                    {user.name.charAt(0).toUpperCase()}
-                  </div>
-                  <span className="hidden sm:inline whitespace-nowrap text-neutral-900">
-                    {user.name}
-                  </span>
-                </Link>
-                {user.role === 'admin' && (
-                  <Link
-                    to="/admin"
-                    className="p-2 min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center hover:bg-neutral-100 transition-colors text-neutral-600 hover:text-neutral-900"
-                    title="管理后台"
-                    aria-label="管理后台"
-                  >
-                    <Settings className="w-4 h-4" />
-                  </Link>
-                )}
+        {/* 跳到主内容: 键盘用户第一个 Tab 即可跳过导航 */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-neutral-900 focus:text-neutral-0 focus:text-xs focus:font-bold focus:uppercase focus:tracking-widest"
+        >
+          跳到主内容
+        </a>
+        {/* ============================================================
+         * 顶部极简磨砂无边框导航
+         * ============================================================ */}
+        <header className="sticky top-0 z-50 bg-neutral-0/95 backdrop-blur-xl">
+          <div className="og-header">
+            <Link to="/" className="og-logo">
+              <img src="/favicon.svg" width="39" height="39" alt="" />
+              <span>{brand}</span>
+            </Link>
+            <DiscoveryNav aiCourses={aiCoursesEnabled} onAssistant={showAssistant ? handleOpenWebAssistant : undefined} />
+            <div className="flex items-center justify-end gap-1">
+              {!home && !isActive('/admin') && (
                 <IconButton
                   variant="default"
-                  className="hidden sm:flex"
-                  onClick={handleLogout}
-                  title="退出登录"
-                  aria-label="退出登录"
+                  className="hidden md:flex"
+                  onClick={() => setIsSearchOpen(true)}
+                  aria-label="打开搜索(⌘K)"
+                  title="搜索(⌘K)"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <Search className="w-4 h-4" />
                 </IconButton>
-              </>
-            ) : (
-              <div className="flex items-center gap-2 ml-1">
-                <Link
-                  to={`/auth/login${authQuery}`}
-                  className="inline-flex sm:hidden items-center text-xs font-medium bg-neutral-900 text-neutral-0 px-3.5 py-1.5 min-h-[44px] hover:bg-neutral-800 transition-colors rounded-full whitespace-nowrap"
-                >
+              )}
+
+              {user ? (
+                <>
+                  <Link to="/dashboard" className="og-login" aria-current={isActive('/dashboard') || isActive('/profile') ? 'page' : undefined} aria-label="我的学习与报名">
+                    我的
+                  </Link>
+                  {user.role === 'admin' && (
+                    <Link
+                      to="/admin"
+                      className="p-2 hidden sm:flex min-h-[44px] min-w-[44px] rounded-full items-center justify-center hover:bg-neutral-100 transition-colors text-neutral-600 hover:text-neutral-900"
+                      title="管理后台"
+                      aria-label="管理后台"
+                    >
+                      <Settings className="w-4 h-4" />
+                    </Link>
+                  )}
+                  <IconButton
+                    variant="default"
+                    className="hidden sm:flex"
+                    onClick={handleLogout}
+                    title="退出登录"
+                    aria-label="退出登录"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </IconButton>
+                </>
+              ) : (
+                <Link to={`/auth/login${authQuery}`} className="og-login">
                   登录
                 </Link>
-                <Link
-                  to={`/auth/login${authQuery}`}
-                  className="hidden sm:inline-flex items-center px-2.5 py-1.5 text-sm text-neutral-600 hover:text-neutral-900 transition-colors whitespace-nowrap"
-                >
-                  登录
-                </Link>
-                <Link
-                  to={`/auth/register${authQuery}`}
-                  className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium bg-neutral-900 text-neutral-0 px-4 py-1.5 min-h-[44px] hover:bg-neutral-800 transition-colors rounded-full whitespace-nowrap"
-                  aria-label="免费注册"
-                >
-                  <span>免费注册</span>
-                </Link>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main id="main-content" tabIndex={-1} className="focus:outline-none">
-        {/* P0-6 + 后续懒加载路由 fallback — 顶部 nav 不闪,主区域显示骨架 */}
-        <Suspense fallback={<RouteFallback />}>{children}</Suspense>
-      </main>
+        <main id="main-content" tabIndex={-1} className="focus:outline-none">
+          {/* P0-6 + 后续懒加载路由 fallback — 顶部 nav 不闪,主区域显示骨架 */}
+          <Suspense fallback={<RouteFallback />}>{children}</Suspense>
+        </main>
 
-      {/* P1-2: 全局 ⌘K 搜索弹层 */}
-      {isSearchOpen && (
-        <Suspense fallback={null}>
-          <CommandPalette open onClose={() => setIsSearchOpen(false)} />
-        </Suspense>
-      )}
-
-      {/* ============================================================
-       * 公共 footer (P1 统一: 从 HomePage SiteFooter 提升, 所有页共享)
-       * ============================================================ */}
-      <SiteFooter aiCoursesEnabled={aiCoursesEnabled} />
-
-
-      {/* ============================================================
-       * AI 网页助手 FAB(P1-9+ 改:触发 floating chat drawer)
-       * dashboard/learning 与全站入口复用同一套真实会话
-       * 未登录 → 跳 /auth/login;已登录 → 打开 drawer
-       * mobile:bottom-20(在 bottom tab 之上)
-       * md+:bottom-6
-       * ============================================================ */}
-      <button
-        type="button"
-        onClick={handleOpenWebAssistant}
-        className="fixed right-6 bottom-6 hidden h-11 px-4 items-center justify-center gap-2 rounded-full bg-neutral-0/90 backdrop-blur-xl border border-neutral-200 text-neutral-900 shadow-md transition-colors hover:border-brand-300 md:flex z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
-        aria-label="打开 AI 网页助手"
-        title="AI 网页助手"
-        data-testid="web-assistant-fab"
-      >
-        <span className="w-2.5 h-2.5 rounded-full bg-brand-500" />
-        <span className="text-xs font-medium">AI 助手</span>
-      </button>
-
-      {/* ============================================================
-       * 移动端 bottom tab(< 768px 显示)
-       * 4 宫格:发现 / 黑客松 / 课程 / 我的
-       * 当前路由高亮 #171717 (brutalist 主色)
-       * ============================================================ */}
-      <nav
-        className={cn(
-          'md:hidden fixed bottom-0 inset-x-0 z-50 bg-neutral-0/95 dark:bg-neutral-100/95 backdrop-blur border-t border-neutral-200',
-          // UX-AUDIT-2026-09-11 C-12: WebAssistant 抽屉打开时隐藏 bottom tab，避免
-          // (a) 抽屉下方还能看到 5 宫格形成两层 "AI 高亮" 视觉冗余
-          // (b) mobile bottom sheet 顶部 20vh 透出底层页面
-          isAssistantOpen && 'hidden',
+        {/* P1-2: 全局 ⌘K 搜索弹层 */}
+        {isSearchOpen && (
+          <Suspense fallback={null}>
+            <CommandPalette open onClose={() => setIsSearchOpen(false)} />
+          </Suspense>
         )}
-        aria-label="主导航"
-        aria-hidden={isAssistantOpen || undefined}
-      >
-        <div className="grid grid-cols-4 py-2 pb-[env(safe-area-inset-bottom)]">
-          <BottomTabLink
-            to="/"
-            label="发现"
-            icon={Home}
-            active={isActive('/')}
-          />
-          <BottomTabLink
-            to="/hackathons"
-            label="黑客松"
-            icon={Trophy}
-            active={isActive('/hackathons')}
-          />
-          <BottomTabLink
-            to="/courses"
-            label="课程"
-            icon={BookOpen}
-            active={isActive('/courses')}
-          />
-          <BottomTabLink
-            to="/profile"
-            label="我的"
-            icon={UserIcon}
-            active={isActive('/profile') || isActive('/dashboard') || isActive('/login') || isActive('/auth')}
-          />
-        </div>
-      </nav>
 
-      {/* ============================================================
-       * P1-9+: 全站 AI 网页助手 floating chat drawer
-       * 触发:上面那个 FAB + mobile bottom tab AI 入口
-       * 关闭:backdrop / X / Esc / 选中 source 后 navigate
-       * 跟 dashboard/learning 的课程内小助手互不干扰
-       * ============================================================ */}
-      {isAssistantOpen && (
-        <Suspense fallback={null}>
-          <WebAssistantDrawer />
-        </Suspense>
-      )}
-    </div>
+        <SiteFooter aiCoursesEnabled={aiCoursesEnabled} brand={brand} />
+        {!home && !isActive('/admin') && (
+          <>
+            {showAssistant && <button
+              type="button"
+              onClick={handleOpenWebAssistant}
+              className="fixed right-6 bottom-6 hidden h-11 px-4 items-center justify-center gap-2 rounded-full bg-neutral-0/90 backdrop-blur-xl border border-neutral-200 text-neutral-900 shadow-md transition-colors hover:border-brand-300 md:flex z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+              aria-label="打开 AI 网页助手"
+              title="AI 网页助手"
+              data-testid="web-assistant-fab"
+            >
+              <span className="w-2.5 h-2.5 rounded-full bg-brand-500" />
+              <span className="text-xs font-medium">AI 助手</span>
+            </button>}
+
+            {/* ============================================================
+             * 移动端 bottom tab(< 768px 显示)
+             * 4 宫格:发现 / 黑客松 / 课程 / 我的
+             * 当前路由高亮 #171717 (brutalist 主色)
+             * ============================================================ */}
+            <nav
+              className={cn(
+                'md:hidden fixed bottom-0 inset-x-0 z-50 bg-neutral-0/95 dark:bg-neutral-100/95 backdrop-blur border-t border-neutral-200',
+                // UX-AUDIT-2026-09-11 C-12: WebAssistant 抽屉打开时隐藏 bottom tab，避免
+                // (a) 抽屉下方还能看到 5 宫格形成两层 "AI 高亮" 视觉冗余
+                // (b) mobile bottom sheet 顶部 20vh 透出底层页面
+                isAssistantOpen && 'hidden',
+              )}
+              aria-label="主导航"
+              aria-hidden={isAssistantOpen || undefined}
+            >
+              <div className="grid grid-cols-4 py-2 pb-[env(safe-area-inset-bottom)]">
+                <BottomTabLink to="/" label="发现" icon={Home} active={isActive('/') || isActive('/discover')} />
+                <BottomTabLink
+                  to="/hackathons"
+                  label="黑客松"
+                  icon={Trophy}
+                  active={isActive('/hackathons')}
+                />
+                <BottomTabLink to="/courses" label="课程" icon={BookOpen} active={isActive('/courses')} />
+                <BottomTabLink
+                  to="/dashboard"
+                  label="我的"
+                  icon={UserIcon}
+                  active={
+                    isActive('/profile') || isActive('/dashboard') || isActive('/login') || isActive('/auth')
+                  }
+                />
+              </div>
+            </nav>
+          </>
+        )}
+        {isAssistantOpen && (
+          <Suspense fallback={null}>
+            <WebAssistantDrawer />
+          </Suspense>
+        )}
+      </div>
+    </BrandContext.Provider>
   );
 }
 
@@ -431,11 +328,7 @@ function BottomTabLink({
 // 主区域显示轻量骨架,避免白屏(LCP 友好)
 function RouteFallback() {
   return (
-    <div
-      role="status"
-      aria-label="加载中"
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12"
-    >
+    <div role="status" aria-label="加载中" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <Skeleton className="h-10 w-2/3 mb-6" />
       <Skeleton className="h-4 w-full mb-2" count={3} />
       <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -452,17 +345,16 @@ function RouteFallback() {
  *  - brand statement / version: site_settings.brand.footer.*
  *  - 3 列: useList('footer-columns')
  */
-function SiteFooter({ aiCoursesEnabled }: { aiCoursesEnabled: boolean }) {
+function SiteFooter({ aiCoursesEnabled, brand }: { aiCoursesEnabled: boolean; brand: string }) {
   const columns = useFooterColumns(aiCoursesEnabled);
-  const { data: siteData } = useSiteSettings([
-    'brand.footer.tagline',
-  ]);
+  const { data: siteData } = useSiteSettings(['brand.footer.tagline']);
   const tagline = pickSite(
     siteData,
     'brand.footer.tagline',
     'zh-CN',
     '学完仍然不会做？让 AI 时代的能力可被看见。',
   );
+  const icp = import.meta.env.VITE_ICP?.trim();
   const versionTag = `v${__APP_VERSION__}`;
   return (
     <footer className="py-8 pb-24 md:py-12 border-t border-neutral-200/80 bg-neutral-50/70">
@@ -470,13 +362,11 @@ function SiteFooter({ aiCoursesEnabled }: { aiCoursesEnabled: boolean }) {
         <div className="hidden md:grid grid-cols-2 md:grid-cols-5 gap-8">
           <div className="col-span-2">
             <div className="flex items-center gap-2 mb-3">
-              <div className="w-6 h-6 rounded-full bg-brand-500 flex items-center justify-center text-ink-fg text-sm">
-                <Sparkles className="w-3.5 h-3.5" />
-              </div>
-              <span className="font-medium tracking-tight text-neutral-900">SecondPlanet</span>
+              <img src="/favicon.svg" width="24" height="24" alt="" />
+              <span className="font-medium tracking-tight text-neutral-900">{brand}</span>
             </div>
             <p className="text-sm text-neutral-600 max-w-xs leading-relaxed">
-              {tagline}
+              {tagline.replace('SecondPlanet', brand)}
             </p>
           </div>
           {columns.map((col) => (
@@ -512,18 +402,10 @@ function SiteFooter({ aiCoursesEnabled }: { aiCoursesEnabled: boolean }) {
           ))}
         </div>
         <div className="md:mt-8 md:pt-8 md:pr-36 md:border-t md:border-neutral-200/80 text-xs text-neutral-500 flex flex-wrap items-center justify-between gap-4">
-          {(() => {
-            // 备案号走 env 注入；未配置时不展示未完成态或虚假号码。
-            const platformName =
-              import.meta.env.VITE_PUBLIC_PLATFORM_NAME ?? 'SecondPlanet';
-            const icp = import.meta.env.VITE_ICP?.trim();
-            return (
-              <span>
-                © 2026 {platformName}
-                {icp ? ` · 备案号 ${icp}` : ''}
-              </span>
-            );
-          })()}
+          <span>
+            © 2026 {brand}
+            {icp ? ` · 备案号 ${icp}` : ''}
+          </span>
           <span>{versionTag}</span>
         </div>
       </div>

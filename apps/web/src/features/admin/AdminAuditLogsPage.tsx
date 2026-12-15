@@ -16,7 +16,8 @@
 import { useState, useMemo, useId } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Search, FileText, ShoppingCart, Star, BookOpen, Users, GraduationCap, Trophy, Loader2 } from 'lucide-react';
-import { auditLogsApi } from '../../lib/auditLogsApi';
+import { auditLogsApi, type AuditLogEntry } from '../../lib/auditLogsApi';
+import { Drawer } from '../../components/ui/Drawer';
 import { AdminPageHeader, ADMIN_CARD_CLASS } from './components/AdminForm';
 
 type AuditTabId = 'all' | 'order' | 'review' | 'course' | 'user' | 'degree' | 'hackathon';
@@ -66,11 +67,21 @@ function getEntityLabel(entity: string): string {
 
 const PAGE_SIZE = 20;
 
+function formatDetails(details: AuditLogEntry['details'], indent?: number) {
+  if (details == null) return '暂无详情';
+  return JSON.stringify(details, (key, value) => {
+    // 保留 usedInviteToken 等布尔标记，列表预览和详情使用相同的遮蔽规则。
+    const sensitive = /password|secret|token|authorization|cookie|api[_-]?key|email|phone/i.test(key);
+    return sensitive && value != null && typeof value !== 'boolean' ? '[已隐藏]' : value;
+  }, indent);
+}
+
 export function AdminAuditLogsPage() {
   const [tab, setTab] = useState<AuditTabId>('all');
   const [userIdFilter, setUserIdFilter] = useState('');
   const [actionFilter, setActionFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<AuditLogEntry | null>(null);
   // P2-3 a11y: 两个过滤框的可访问名(sr-only label, 不改视觉)
   const userIdFilterId = useId();
   const actionFilterId = useId();
@@ -207,12 +218,12 @@ export function AdminAuditLogsPage() {
                   <span className="text-neutral-500">system</span>
                 )}
               </div>
-              <div className="col-span-12 md:col-span-2">
-                <span className="inline-flex items-center rounded-full px-2.5 py-0.5 bg-neutral-100 text-neutral-700 text-[11px] font-semibold font-mono">
+              <div className="col-span-12 md:col-span-2 min-w-0">
+                <span className="inline-block max-w-full break-all rounded-lg px-2.5 py-1 bg-neutral-100 text-neutral-700 text-[11px] font-semibold font-mono">
                   {log.action}
                 </span>
               </div>
-              <div className="col-span-12 md:col-span-2 text-xs">
+              <div className="col-span-12 md:col-span-2 min-w-0 break-words text-xs">
                 <span className="font-semibold text-neutral-900" title={log.entity}>
                   {getEntityLabel(log.entity)}
                 </span>
@@ -222,13 +233,46 @@ export function AdminAuditLogsPage() {
                   </span>
                 )}
               </div>
-              <div className="col-span-12 md:col-span-3 text-xs font-mono text-neutral-500 truncate">
-                {log.details ? JSON.stringify(log.details) : '—'}
+              <div className="col-span-12 md:col-span-3 min-w-0 text-xs text-neutral-500">
+                <p className="truncate font-mono">{formatDetails(log.details)}</p>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={`查看详情（${log.action}）`}
+                  onClick={() => setSelected(log)}
+                  className="mt-1 py-1 font-semibold text-brand-700 hover:underline"
+                >
+                  查看详情
+                </button>
               </div>
             </div>
           ))
         )}
       </div>
+
+      <Drawer open={!!selected} title="审计详情" onClose={() => setSelected(null)}>
+        {selected && (
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 break-words p-6 text-sm">
+            <dt className="text-neutral-500">时间</dt>
+            <dd>{new Date(selected.createdAt).toLocaleString('zh-CN')}</dd>
+            <dt className="text-neutral-500">操作人</dt>
+            <dd className="font-mono">{selected.userId || 'system'}</dd>
+            <dt className="text-neutral-500">动作</dt>
+            <dd className="font-mono">{selected.action}</dd>
+            <dt className="text-neutral-500">实体</dt>
+            <dd>
+              {getEntityLabel(selected.entity)}
+              {selected.entityId && <span className="block font-mono">{selected.entityId}</span>}
+            </dd>
+            <dt className="col-span-2 text-neutral-500">详情</dt>
+            <dd className="col-span-2 min-w-0">
+              <pre tabIndex={0} className="whitespace-pre-wrap rounded-xl bg-neutral-50 p-4 text-xs leading-relaxed">
+                {formatDetails(selected.details, 2)}
+              </pre>
+            </dd>
+          </dl>
+        )}
+      </Drawer>
 
       {/* Pagination */}
       {data && data.total > 0 && (

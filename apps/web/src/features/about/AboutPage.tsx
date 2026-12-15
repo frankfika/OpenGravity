@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { BrandContext } from '../../lib/brand';
 import { ArrowRight, BookOpen, GraduationCap, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Seo } from '../../components/Seo';
@@ -21,6 +23,7 @@ const PRINCIPLES = [
 ] as const;
 
 export function AboutPage() {
+  const brand = useContext(BrandContext);
   return (
     <div className="bg-neutral-50 text-neutral-900">
       <Seo
@@ -29,10 +32,10 @@ export function AboutPage() {
         path="/about"
       />
 
-      <section className="border-b border-neutral-200/80 bg-neutral-0">
+      <section className="og-band">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24">
           <p className="inline-flex items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 mb-5">
-            关于 SecondPlanet
+            关于 {brand}
           </p>
           <h1 className="max-w-4xl text-4xl md:text-5xl font-bold tracking-tight leading-[1.12] text-neutral-900">
             让 AI 时代的能力
@@ -40,8 +43,8 @@ export function AboutPage() {
             可学习、可实践、可验证
           </h1>
           <p className="max-w-2xl mt-6 text-base md:text-lg leading-8 text-neutral-600">
-            SecondPlanet 是一个面向个人与组织的 AI 学习平台。我们把系统课程、实践项目、
-            学位路径和行业活动连接起来，帮助学习者把“知道”真正变成“会做”。
+            {brand} 连接学习者、开发者和开源社区。在这里，你可以从一门课程开始，
+            参加黑客松，和导师、企业一起把想法做成作品。
           </p>
         </div>
       </section>

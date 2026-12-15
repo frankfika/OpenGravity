@@ -1,3 +1,6 @@
+import { MarkdownContent } from '../../../components/MarkdownContent';
+import { MarkdownEditor } from '../../../components/MarkdownEditor';
+import { markdownSummary } from '../../../lib/markdownSummary';
 /**
  * SubmissionsPanel — 黑客松「作品 / 评审」面板 (P1-3 / P1-4)
  *
@@ -7,7 +10,9 @@
  *
  * 评分 0-100; 评审结果为 winner 时后端自动签发「黑客松证书」, 所以提交前二次确认。
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Search } from 'lucide-react';
+import { CsvDownload } from './CsvDownload';
 import { useQuery } from '@tanstack/react-query';
 import { hackathonsApi } from '../../../lib/hackathonsApi';
 import { useApiMutation } from '../../../hooks/useApiMutation';
@@ -17,14 +22,15 @@ import {
   AdminField,
   AdminPanel,
   AdminSelect,
+  ADMIN_INPUT_CLASS,
   ADMIN_ACTION_BUTTON_CLASS,
   ADMIN_OUTLINE_BUTTON_CLASS,
 } from '../components/AdminForm';
 import type { Submission, SubmissionStatus } from '@secondplanet/shared-types';
 
-/** 后端 getAllSubmissions 会带上 user / scoredBy, shared-types 的 Submission 只声明了 scoredBy */
+/** 后端 listSubmissions 会带上 user / scoredBy, shared-types 的 Submission 只声明了 scoredBy */
 type AdminSubmission = Submission & {
-  user?: { id: string; name: string; avatarUrl?: string | null } | null;
+  user?: { id: string; name: string; email?: string; avatarUrl?: string | null } | null;
 };
 
 const STATUS_OPTIONS: Array<{ value: SubmissionStatus; label: string }> = [
@@ -59,18 +65,32 @@ function safeMaterialsUrl(value?: string | null): string | null {
   }
 }
 
-export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
+const PAGE_SIZE = 20;
+
+export function SubmissionsPanel({ hackathonId, title }: { hackathonId: string; title?: string }) {
+  const [input, setInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<SubmissionStatus | ''>('');
+  const [page, setPage] = useState(1);
+  const filters = { ...(search && { search }), ...(status && { status }) };
   const { showToast } = useToast();
+  const [importing,setImporting]=useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ReviewDraft>({ score: '', feedback: '', status: 'under_review' });
   const [pendingSubmit, setPendingSubmit] = useState<{ submission: AdminSubmission; draft: ReviewDraft } | null>(null);
 
-  const { data: submissions, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin-hackathon-submissions', hackathonId],
-    queryFn: async () => (await hackathonsApi.getAllSubmissions(hackathonId)) as AdminSubmission[],
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['admin-hackathon-submissions', hackathonId, filters, page],
+    queryFn: () => hackathonsApi.listSubmissions(hackathonId, { ...filters, page, limit: PAGE_SIZE }),
   });
+  const submissions = (data?.items ?? []) as AdminSubmission[];
+  const total = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  useEffect(() => {
+    if (data && page > pages) setPage(pages);
+  }, [data, page, pages]);
 
   const judgeMutation = useApiMutation({
     mutationFn: ({ submissionId, payload }: { submissionId: string; payload: { score: number; feedback?: string; status?: SubmissionStatus } }) =>
@@ -102,6 +122,8 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
   }
 
   const beginReview = (submission: AdminSubmission) => {
+    if (editingId === submission.id) return;
+    if (editingId && !window.confirm('切换作品会丢弃当前未提交的评审，确定切换？')) return;
     const initialStatus = STATUS_OPTIONS.some((opt) => opt.value === submission.status)
       ? submission.status
       : 'under_review';
@@ -114,7 +136,30 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
   };
 
   return (
-    <AdminPanel title={`参赛作品 (${submissions?.length ?? 0})`}>
+    <AdminPanel title={`参赛作品 (共 ${total} 条)`}>
+      <div className="grid gap-3 mb-3 xl:grid-cols-[minmax(0,1fr)_14rem_auto]">
+        <form className="flex min-w-0 gap-2" onSubmit={event => {
+          event.preventDefault();
+          setSearch(input.trim());
+          setPage(1);
+        }}>
+          <input aria-label="搜索参赛作品" maxLength={200} className={ADMIN_INPUT_CLASS}
+            placeholder="作品名称、作者或邮箱" value={input} onChange={e => setInput(e.target.value)} />
+          <button type="submit" className={ADMIN_OUTLINE_BUTTON_CLASS}><Search className="w-4 h-4" /> 搜索</button>
+        </form>
+        <select aria-label="按作品状态筛选" className={ADMIN_INPUT_CLASS} value={status}
+          onChange={e => { setStatus(e.target.value as SubmissionStatus | ''); setPage(1); }}>
+          <option value="">全部状态</option>
+          {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{value === 'draft' ? '草稿' : label}</option>)}
+        </select>
+        <CsvDownload title={title} kind="参赛作品" load={() => hackathonsApi.exportSubmissionsCsv(hackathonId, filters)}
+          disabled={!total || isError || input.trim() !== search} />
+      </div>
+      <div className="mb-4 flex items-center gap-3 text-xs text-neutral-600">
+        <span aria-live="polite">{isLoading ? '正在获取匹配记录…' : isError ? '加载失败，请重试后再导出' : input.trim() !== search ? '关键词已修改，请先搜索再导出' : `导出全部匹配记录（共 ${total} 条），含作者、评审结果和材料链接，不含提取码`}</span>
+        {(input || search || status) && <button type="button" className="text-brand-700 underline"
+          onClick={() => { setInput(''); setSearch(''); setStatus(''); setPage(1); }}>重置筛选</button>}
+      </div>
       {isLoading ? (
         <div className="py-12 text-center text-sm text-neutral-500">加载作品中...</div>
       ) : isError ? (
@@ -136,7 +181,7 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
               <div className="col-span-4 min-w-0">
                 <div className="font-semibold text-neutral-900 break-words">{submission.title}</div>
                 <div className="text-xs text-neutral-500 truncate">
-                  {submission.user?.name ?? '个人作品'}
+                  {submission.user?.name ?? '个人作品'}{submission.user?.email && ` · ${submission.user.email}`}
                 </div>
               </div>
               <div className="col-span-2">
@@ -148,7 +193,7 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
                 {submission.score ?? '—'}
               </div>
               <div className="col-span-3 min-w-0">
-                <div className="text-xs text-neutral-600 truncate">{submission.feedback || '—'}</div>
+                <div className="text-xs text-neutral-600 truncate">{markdownSummary(submission.feedback || '') || '—'}</div>
                 {submission.scoredBy?.name && (
                   <div className="text-[11px] text-neutral-500 truncate">
                     评审人: {submission.scoredBy.name}
@@ -173,7 +218,7 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
                     <div><dt className="text-neutral-500">提交人</dt><dd className="mt-1 break-words">{submission.user?.name || submission.userId || '未知'}</dd></div>
                     <div><dt className="text-neutral-500">提交时间</dt><dd className="mt-1">{submission.submittedAt ? new Date(submission.submittedAt).toLocaleString('zh-CN') : '尚未提交'}</dd></div>
                   </dl>
-                  <div><h4 className="text-xs font-semibold text-neutral-700">作品介绍</h4><p className="mt-2 whitespace-pre-wrap break-words text-sm text-neutral-800">{submission.description || '未填写介绍'}</p></div>
+                  <div><h4 className="text-xs font-semibold text-neutral-700">作品介绍</h4><MarkdownContent>{submission.description || '未填写介绍'}</MarkdownContent></div>
                   <dl className="space-y-3 text-sm">
                     {[
                       { label: '演示地址', url: submission.demoUrl },
@@ -203,7 +248,7 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
                       ))}
                     </div>
                   )}
-                  {submission.feedback && <div><h4 className="text-xs font-semibold text-neutral-700">完整评语</h4><p className="mt-2 whitespace-pre-wrap break-words text-sm">{submission.feedback}</p></div>}
+                  {submission.feedback && <div><h4 className="text-xs font-semibold text-neutral-700">完整评语</h4><MarkdownContent>{submission.feedback}</MarkdownContent></div>}
                 </section>
               )}
               {editingId === submission.id && (
@@ -216,26 +261,34 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
                       max={100}
                       required
                       value={draft.score}
-                      onChange={(score) => setDraft({ ...draft, score })}
+                      onChange={(score) => setDraft((prev) => ({ ...prev, score }))}
                     />
                     <AdminSelect
                       label="评审结果"
                       value={draft.status}
-                      onChange={(status) => setDraft({ ...draft, status: status as SubmissionStatus })}
+                      onChange={(status) => setDraft((prev) => ({ ...prev, status: status as SubmissionStatus }))}
                       options={STATUS_OPTIONS}
                     />
                   </div>
-                  <AdminField
+                  <MarkdownEditor
+                    onBusyChange={setImporting}
                     label="评语"
                     value={draft.feedback}
-                    onChange={(feedback) => setDraft({ ...draft, feedback })}
-                    multiline
+                    onChange={(feedback) => setDraft((prev) => ({ ...prev, feedback }))}
+                    disabled={judgeMutation.isPending}
                   />
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => setPendingSubmit({ submission, draft })}
-                      disabled={judgeMutation.isPending || draft.score === ''}
+                      disabled={
+                        importing ||
+                        judgeMutation.isPending ||
+                        !draft.score.trim() ||
+                        !Number.isFinite(Number(draft.score)) ||
+                        Number(draft.score) < 0 ||
+                        Number(draft.score) > 100
+                      }
                       className={ADMIN_ACTION_BUTTON_CLASS}
                     >
                       提交评审
@@ -250,8 +303,18 @@ export function SubmissionsPanel({ hackathonId }: { hackathonId: string }) {
           ))}
         </div>
       ) : (
-        <div className="py-12 text-center text-sm text-neutral-500">暂无作品</div>
+        <div className="py-12 text-center text-sm text-neutral-500">{search || status ? '没有符合筛选条件的作品' : '暂无作品'}</div>
       )}
+
+      {pages > 1 && <div className="flex items-center justify-between mt-4 text-xs text-neutral-600">
+        <span>第 {page} / {pages} 页 · 共 {total} 条</span>
+        <div className="flex gap-2">
+          <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}
+            className={`${ADMIN_OUTLINE_BUTTON_CLASS} disabled:opacity-40`}>上一页</button>
+          <button type="button" disabled={page >= pages} onClick={() => setPage(page + 1)}
+            className={`${ADMIN_OUTLINE_BUTTON_CLASS} disabled:opacity-40`}>下一页</button>
+        </div>
+      </div>}
 
       <ConfirmDialog
         open={!!pendingSubmit}

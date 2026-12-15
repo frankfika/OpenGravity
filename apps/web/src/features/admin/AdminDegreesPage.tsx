@@ -1,3 +1,4 @@
+import { MarkdownEditor } from '../../components/MarkdownEditor';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Trash2, Edit2, Sparkles, Check, X } from 'lucide-react';
@@ -72,6 +73,7 @@ function learningPointsToPayload(v: string): string[] {
 export function AdminDegreesPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [importing,setImporting]=useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [pendingDelete, setPendingDelete] = useState<Degree | null>(null);
 
@@ -92,7 +94,7 @@ export function AdminDegreesPage() {
   });
 
   // 拉全量课程供选择(只显示 published, 草稿/归档对学位无意义)
-  const { data: courses } = useQuery({
+  const { data: courses, isPending: coursesPending, isError: coursesFailed, refetch: retryCourses } = useQuery({
     queryKey: ['admin-courses-for-degree'],
     queryFn: async () => {
       const { data } = await api.get<CourseListItem[]>('/api/v1/courses?status=published');
@@ -191,6 +193,7 @@ export function AdminDegreesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (importing) return;
     const payload = {
       title: form.title,
       description: form.description,
@@ -283,12 +286,11 @@ export function AdminDegreesPage() {
             onChange={(v) => setForm({ ...form, title: v })}
           />
           <div className="mt-4">
-            <AdminField
+            <MarkdownEditor publicImages imageScope="editor-image" onBusyChange={setImporting}
               label="学位描述"
-              multiline
               required
               value={form.description}
-              onChange={(v) => setForm({ ...form, description: v })}
+              onChange={(description) => setForm(prev => ({ ...prev, description }))}
             />
           </div>
           <div className="grid md:grid-cols-3 gap-4 mt-4">
@@ -395,7 +397,16 @@ export function AdminDegreesPage() {
               className={`${ADMIN_INPUT_CLASS} mb-2.5`}
             />
             <div className="max-h-64 overflow-y-auto rounded-xl border border-neutral-200 divide-y divide-neutral-200/60">
-              {filteredCourses.length === 0 ? (
+              {coursesPending ? (
+                <div role="status" className="p-4 text-sm">加载课程中…</div>
+              ) : coursesFailed ? (
+                <div role="alert" className="p-4 text-sm text-danger-700">
+                  加载已发布课程失败
+                  <AdminButton variant="secondary" size="sm" onClick={() => retryCourses()}>重试</AdminButton>
+                </div>
+              ) : !courses.length ? (
+                <div className="p-4 text-center text-xs text-neutral-500">暂无已发布课程</div>
+              ) : filteredCourses.length === 0 ? (
                 <div className="p-4 text-center text-xs text-neutral-500">无匹配课程</div>
               ) : (
                 filteredCourses.map((c) => {
@@ -441,7 +452,7 @@ export function AdminDegreesPage() {
           </div>
 
           <div className="flex gap-2 mt-6 pt-4 border-t border-neutral-200/80">
-            <AdminButton type="submit" disabled={isSubmitting}>
+            <AdminButton type="submit" disabled={importing || isSubmitting}>
               {editingId ? '保存修改' : '保存学位'}
             </AdminButton>
             <AdminButton type="button" variant="secondary" onClick={resetForm}>

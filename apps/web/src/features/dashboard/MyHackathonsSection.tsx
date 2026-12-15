@@ -7,6 +7,8 @@
  *
  * 三态:加载中(Skeleton) / 加载失败(QueryErrorState + 重试) / 空态(去报名)。
  */
+import { useRegistrationClock } from '../hackathons/useRegistrationClock';
+import { participation } from './nextAction';
 import type { ReactNode } from 'react';
 import { ArrowRight, Calendar, MapPin, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -16,7 +18,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { HackathonChannelBadge } from '../hackathons/HackathonChannelBadge';
 import { formatHackathonLocation } from '../hackathons/HackathonPosterTicket';
 import { HackathonStatusBadge } from '../hackathons/HackathonStatusBadge';
-import { isRealCoverImage, resolveHackathonArtwork } from '../home/WorkspaceCovers';
+import { posterImage, isRealCoverImage, resolveHackathonArtwork } from '../home/WorkspaceCovers';
 
 export interface MyHackathonsSectionProps {
   registrations: MyHackathonRegistration[];
@@ -39,9 +41,7 @@ export function extractAnswerEntries(
 
   const rawSnapshot = registration.formSnapshot;
   const snapshotObj =
-    rawSnapshot && !Array.isArray(rawSnapshot) && typeof rawSnapshot === 'object'
-      ? rawSnapshot
-      : null;
+    rawSnapshot && !Array.isArray(rawSnapshot) && typeof rawSnapshot === 'object' ? rawSnapshot : null;
   const snapshotFields = Array.isArray(rawSnapshot)
     ? rawSnapshot
     : Array.isArray(snapshotObj?.fields)
@@ -81,8 +81,6 @@ export function extractAnswerEntries(
   return rows;
 }
 
-
-
 /** 报名状态文案 */
 export function getRegistrationStatusLabel(status?: string | null): string {
   if (status === 'checked_in') return '已签到';
@@ -113,6 +111,7 @@ export function MyHackathonsSection({
   buildHref = (hackathonId) => `/hackathons/${hackathonId}`,
   children,
 }: MyHackathonsSectionProps) {
+  const now = useRegistrationClock();
   const list = Array.isArray(registrations) ? registrations : [];
 
   return (
@@ -155,7 +154,7 @@ export function MyHackathonsSection({
             <p className="mb-3 text-sm text-neutral-600">还没有报名黑客松</p>
             <Link
               to="/hackathons"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-neutral-900 px-4 text-xs font-semibold text-neutral-0 hover:bg-neutral-800 transition-colors"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-700 px-4 text-xs font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors"
             >
               去看看 →
             </Link>
@@ -165,6 +164,7 @@ export function MyHackathonsSection({
             {list.map((registration) => (
               <MyHackathonCard
                 key={registration.id}
+                now={now}
                 registration={registration}
                 href={buildHref(registration.hackathonId)}
               />
@@ -179,70 +179,81 @@ export function MyHackathonsSection({
 function MyHackathonCard({
   registration,
   href,
+  now,
 }: {
+  now: number;
   registration: MyHackathonRegistration;
   href: string;
 }) {
   const { hackathon } = registration;
   const posterSrc = isRealCoverImage(hackathon.bannerUrl)
-    ? hackathon.bannerUrl.trim()
+    ? posterImage(hackathon.bannerUrl.trim())
     : resolveHackathonArtwork(hackathon.title);
+  const action = participation(registration, now);
   const answers = extractAnswerEntries(registration);
-  const registeredAt = registration.registeredAt
-    ? formatShortDate(registration.registeredAt)
-    : '';
+  const registeredAt = registration.registeredAt ? formatShortDate(registration.registeredAt) : '';
 
   return (
     <article className="border-b border-neutral-200 pb-5 last:border-b-0 last:pb-0">
-      <Link to={href} className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2">
-      <div className="flex flex-col sm:flex-row items-start gap-3.5 sm:gap-4">
-        <div className="w-full aspect-[16/9] max-h-44 sm:max-h-none sm:w-36 sm:h-24 shrink-0 rounded-xl overflow-hidden bg-neutral-100">
-          <img src={posterSrc} alt="" aria-hidden="true" className="w-full h-full object-cover" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <HackathonChannelBadge channel={hackathon.channel} />
-            <HackathonStatusBadge status={hackathon.status} />
+      <Link
+        to={href}
+        className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+      >
+        <div className="flex flex-col sm:flex-row items-start gap-3.5 sm:gap-4">
+          <div className="hidden sm:block sm:w-32 sm:h-20 shrink-0 rounded-xl overflow-hidden bg-neutral-100">
+            <img src={posterSrc} alt="" aria-hidden="true" className="w-full h-full object-cover" />
           </div>
-          <h3 className="mt-1.5 text-base font-bold tracking-tight text-neutral-900 transition-colors motion-reduce:transition-none group-hover:text-brand-700 line-clamp-2">
-            {hackathon.title}
-          </h3>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
-            <span className="inline-flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="text-neutral-400">活动时间</span>
-              <span className="tabular-nums text-neutral-700">
-                {formatShortDateRange(hackathon.startDate, hackathon.endDate)}
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <HackathonChannelBadge channel={hackathon.channel} />
+              <HackathonStatusBadge status={hackathon.status} />
+            </div>
+            <h3 className="mt-1.5 text-base font-bold tracking-tight text-neutral-900 transition-colors motion-reduce:transition-none group-hover:text-brand-700 line-clamp-2">
+              {hackathon.title}
+            </h3>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="text-neutral-400">活动时间</span>
+                <span className="tabular-nums text-neutral-700">
+                  {formatShortDateRange(hackathon.startDate, hackathon.endDate)}
+                </span>
               </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-              {formatHackathonLocation(hackathon)}
-            </span>
-            <span>报名状态：{getRegistrationStatusLabel(registration.status)}</span>
-            {registeredAt && <span>报名于 {registeredAt}</span>}
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                {formatHackathonLocation(hackathon)}
+              </span>
+              <span>报名状态：{getRegistrationStatusLabel(registration.status)}</span>
+              {registeredAt && <span>报名于 {registeredAt}</span>}
+            </div>
           </div>
-        </div>
-        <span className="shrink-0 text-xs font-semibold text-brand-700">查看活动与报名 →</span>
-      </div>
-
-      </Link>
-      {answers.length > 0 && (
-        <div className="mt-3 space-y-2 text-sm">
-          {answers.length > 0 && (
-            <details className="group/answers">
-              <summary className="cursor-pointer py-2 text-xs text-neutral-600 hover:text-neutral-900 focus-visible:outline-brand-500">查看完整报名信息（{answers.length} 项）</summary>
-              <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
-              {answers.map((row, idx) => (
-                <div key={`${row.label}-${idx}`} className="min-w-0">
-                  <dt className="text-xs text-neutral-600">{row.label}</dt>
-                  <dd className="text-neutral-800 break-words whitespace-pre-wrap">{row.value}</dd>
-                </div>
-              ))}
-              </dl>
-            </details>
+          {!registration.submissionState && (
+            <span className="shrink-0 text-xs font-semibold text-brand-700">查看活动与报名 →</span>
           )}
         </div>
+      </Link>
+      {registration.submissionState && (
+        <Link
+          to={action.href}
+          className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-900"
+        >
+          {action.label} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      )}
+      {answers.length > 0 && (
+        <details className="group/answers">
+          <summary className="cursor-pointer py-2 text-xs text-neutral-600 hover:text-neutral-900 focus-visible:outline-brand-500">
+            查看完整报名信息（{answers.length} 项）
+          </summary>
+          <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+            {answers.map((row, idx) => (
+              <div key={`${row.label}-${idx}`} className="min-w-0">
+                <dt className="text-xs text-neutral-600">{row.label}</dt>
+                <dd className="text-neutral-800 break-words whitespace-pre-wrap">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       )}
     </article>
   );

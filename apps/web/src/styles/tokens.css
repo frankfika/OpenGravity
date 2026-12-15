@@ -1,56 +1,35 @@
-/**
- * SecondPlanet Design Tokens
- *
- * 规范见同目录上一级的 DESIGN.md(唯一视觉事实源)。
- * 本文件是它的**可执行形式**——色值只有这里有,tsx 里一律不许写死。
- *
- * 体系:
- *   中性阶 = Radix Sand 12 阶(暖灰)
- *   强调色 = Radix Teal 12 阶
- *   语义色 = Radix green / amber / red
- *
- * 12 阶的**用途契约**(每阶只干一件事):
- *   0  卡片底 / 反白面      50 页面底            100 软底 / chip
- *   200 描边                300 强描边           400 弱文字 / 占位
- *   500 图标 / 装饰描边      600 次要文字         700 强次要文字
- *   800 反色面的 hover       900 主文字 / 实心面  950 最深一档
- *
- * 暗色不是「把颜色反过来」,而是同一张表翻到 Sand Dark 那一版。
- * 每个色值同时声明两个形式:
- *   --neutral-900:      #21201c   (人读 / 直接 var() 引用)
- *   --neutral-900-rgb:  33 32 28  (无 #,空格分隔,供 Tailwind 消费)
- * Tailwind 颜色走 `rgb(var(--xxx-rgb) / <alpha-value>)`,翻转 tokens 时 utility 自动跟随。
- */
+/* OpenGravity. Tailwind reads RGB channels for opacity, components use the paired hex values. */
+:root, .light {
+  --neutral-0: #ffffff;  --neutral-0-rgb: 255 255 255;
+  --neutral-50: #f8f8fc;  --neutral-50-rgb: 248 248 252;
+  --neutral-100: #f0eff7;  --neutral-100-rgb: 240 239 247;
+  --neutral-200: #e4e3ee;  --neutral-200-rgb: 228 227 238;
+  --neutral-300: #cdcbdc;  --neutral-300-rgb: 205 203 220;
+  --neutral-400: #87859b;  --neutral-400-rgb: 135 133 155;
+  --neutral-500: #666478;  --neutral-500-rgb: 102 100 120;
+  --neutral-600: #535167;  --neutral-600-rgb: 83 81 103;
+  --neutral-700: #38374a;  --neutral-700-rgb: 56 55 74;
+  --neutral-800: #2b293d;  --neutral-800-rgb: 43 41 61;
+  --neutral-900: #191922;  --neutral-900-rgb: 25 25 34;
+  --neutral-950: #10101a;  --neutral-950-rgb: 16 16 26;
 
-:root {
-  /* === 中性阶:Warm Alabaster Studio Paper & Deep Editorial Ink === */
-  --neutral-0:      #ffffff;   --neutral-0-rgb:    255 255 255;
-  --neutral-50:     #faf9f6;   --neutral-50-rgb:   250 249 246;
-  --neutral-100:    #f3f1ec;   --neutral-100-rgb:  243 241 236;
-  --neutral-200:    #e7e4dc;   --neutral-200-rgb:  231 228 220;
-  --neutral-300:    #d5d1c7;   --neutral-300-rgb:  213 209 199;
-  --neutral-400:    #9a968c;   --neutral-400-rgb:  154 150 140;
-  --neutral-500:    #6b685f;   --neutral-500-rgb:  107 104 95;
-  --neutral-600:    #4e4b45;   --neutral-600-rgb:  78 75 69;
-  --neutral-700:    #33312d;   --neutral-700-rgb:  51 49 45;
-  --neutral-800:    #201f1c;   --neutral-800-rgb:  32 31 28;
-  --neutral-900:    #141413;   --neutral-900-rgb:  20 20 19;
-  --neutral-950:    #0c0c0b;   --neutral-950-rgb:  12 12 11;
+  --ink-fg: #ffffff;  --ink-fg-rgb: 255 255 255;
+  /* Light surfaces, selected borders, progress, primary actions and hover. */
+  --brand-50: #f5f3ff;  --brand-50-rgb: 245 243 255;
+  --brand-100: #ede8ff;  --brand-100-rgb: 237 232 255;
+  --brand-300: #c9baff;  --brand-300-rgb: 201 186 255;
+  --brand-500: #7756ec;  --brand-500-rgb: 119 86 236;
+  --brand-700: #6542d5;  --brand-700-rgb: 101 66 213;
+  --brand-900: #492ba7;  --brand-900-rgb: 73 43 167;
 
-  /* 墨面(neutral-950)上的文字:两主题都恒亮 */
-  --ink-fg:         #ffffff;   --ink-fg-rgb:  255 255 255;
-
-  /* === 强调色:Emerald (#10B981 / #047857 / #065F46) ===
-   * 700 = 强次要文字(浅底上必须能当正文级文字用,白底 5.55:1)
-   * 900 = 主文字 / 实心面(承载白字 7.68:1,兼作 700 面上的 hover 档)
-   * 500 只做图标 / 装饰描边 —— #10B981 在白底上只有 2.5:1,不能当文字。 */
-  --brand-50:     #ecfdf5;   --brand-50-rgb: 236 253 245;
-  --brand-100:    #d1fae5;   --brand-100-rgb: 209 250 229;
-  --brand-300:    #6ee7b7;   --brand-300-rgb: 110 231 183;
-  --brand-500:    #10b981;   --brand-500-rgb: 16 185 129;
-  --brand-700:    #047857;   --brand-700-rgb: 4 120 87;
-  --brand-900:    #065f46;   --brand-900-rgb: 6 95 70;
-
+  --gravity: var(--brand-700);
+  --gravity-ink: var(--neutral-900);
+  --gravity-muted: var(--neutral-500);
+  --gravity-line: var(--neutral-200);
+  --gravity-header: 84px;
+  --gravity-wash: radial-gradient(ellipse at 69% 0%, rgb(var(--brand-100-rgb) / .82), transparent 60%),
+    linear-gradient(var(--neutral-0), var(--neutral-50));
+  accent-color: var(--brand-700);
   /* === 语义色:Radix green / amber / red / cobalt blue === */
   --success-500:     #30a46c;   --success-500-rgb: 48 164 108;
   --success-100:     #e6f6eb;   --success-100-rgb: 230 246 235;
@@ -78,10 +57,10 @@
   --cert-700:         #b45309;   --cert-700-rgb: 180 83 9;
 
   /* === 字体 stack === */
-  /* 拉丁 Satoshi(Fontshare)+ 中文思源黑体 Noto Sans SC;数字与代码走 mono */
-  --font-sans:    'Satoshi', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  /* 与首页、导航和表单共享字体栈 */
+  --font-sans:    'Helvetica Neue', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
   --font-mono:    'JetBrains Mono', 'Satoshi', ui-monospace, 'SF Mono', monospace;
-  --font-display: 'Satoshi', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  --font-display: var(--font-sans);
 
   /* === 间距(4px base scale) === */
   --space-0-5: 0.125rem;
@@ -108,38 +87,18 @@
   --radius-3xl:  2rem;
   --radius-full: 9999px;
 
-  /* === 阴影:温暖柔和的微弥散层次 === */
-  --shadow-sm: 0 1px 3px 0 rgb(20 20 19 / 0.05), 0 1px 2px -1px rgb(20 20 19 / 0.03);
-  --shadow-md: 0 8px 24px -4px rgb(20 20 19 / 0.07), 0 2px 6px -2px rgb(20 20 19 / 0.04);
-  --shadow-lg: 0 18px 40px -12px rgb(20 20 19 / 0.12), 0 4px 12px -4px rgb(20 20 19 / 0.05);
-}
-
-/* ============================================================
- * Light 模式显式选择器 (P1-fix 2026-10-16)
- * ============================================================ */
-.light {
-  --neutral-0:        #ffffff;   --neutral-0-rgb:      255 255 255;
-  --neutral-50:       #faf9f6;   --neutral-50-rgb:     250 249 246;
-  --neutral-100:      #f3f1ec;   --neutral-100-rgb:    243 241 236;
-  --neutral-200:      #e7e4dc;   --neutral-200-rgb:    231 228 220;
-  --neutral-300:      #d5d1c7;   --neutral-300-rgb:    213 209 199;
-  --neutral-400:      #9a968c;   --neutral-400-rgb:    154 150 140;
-  --neutral-500:      #6b685f;   --neutral-500-rgb:    107 104 95;
-  --neutral-600:      #4e4b45;   --neutral-600-rgb:    78 75 69;
-  --neutral-700:      #33312d;   --neutral-700-rgb:    51 49 45;
-  --neutral-800:      #201f1c;   --neutral-800-rgb:    32 31 28;
-  --neutral-900:      #141413;   --neutral-900-rgb:    20 20 19;
-  --neutral-950:      #0c0c0b;   --neutral-950-rgb:    12 12 11;
+  /* === 阴影:冷色阴影 === */
+  --shadow-sm: 0 1px 3px 0 rgb(44 31 89 / 0.05), 0 1px 2px -1px rgb(44 31 89 / 0.03);
+  --shadow-md: 0 8px 24px -4px rgb(44 31 89 / 0.07), 0 2px 6px -2px rgb(44 31 89 / 0.04);
+  --shadow-lg: 0 18px 40px -12px rgb(44 31 89 / 0.12), 0 4px 12px -4px rgb(44 31 89 / 0.05);
 }
 
 
-/* ============================================================
- * 暗色翻转 — 由 <html class="dark"> 触发
- * 同一张 12 阶表翻到 Radix Sand Dark / Teal Dark 那一版。
- * neutral-800 的定义是「比 neutral-900 更靠近中间一档」,
- * 因此亮色下它比 900 浅、暗色下它比 900 深 ——
- * 两个主题里 hover 都是「往中间抬一格」,不用写两套规则。
- * ============================================================ */
+@media (max-width: 767px) {
+  :root { --gravity-header: 66px; }
+}
+
+/* Dark components opt into the same hierarchy with light foreground accents. */
 .dark {
   --neutral-0:      #18181d;   --neutral-0-rgb:    24 24 29;
   --neutral-50:     #111115;   --neutral-50-rgb:   17 17 21;
@@ -155,13 +114,12 @@
   /* 950 两主题都是「最深」不是翻转色 */
   --neutral-950:    #09090b;   --neutral-950-rgb:  9 9 11;
 
-  --brand-50:     #062e29;   --brand-50-rgb: 6 46 41;
-  --brand-100:    #0c4a43;   --brand-100-rgb: 12 74 67;
-  --brand-300:    #1c8b7f;   --brand-300-rgb: 28 139 127;
-  --brand-500:    #14b882;   --brand-500-rgb: 20 184 130;
-  --brand-700:    #34d399;   --brand-700-rgb: 52 211 153;
-  --brand-900:    #6ee7b7;   --brand-900-rgb: 110 231 183;
-
+  --brand-50: #241d40;  --brand-50-rgb: 36 29 64;
+  --brand-100: #332853;  --brand-100-rgb: 51 40 83;
+  --brand-300: #68569b;  --brand-300-rgb: 104 86 155;
+  --brand-500: #9c85ff;  --brand-500-rgb: 156 133 255;
+  --brand-700: #bcaaff;  --brand-700-rgb: 188 170 255;
+  --brand-900: #ddcfff;  --brand-900-rgb: 221 207 255;
   --success-500:     #30a46c;   --success-500-rgb: 48 164 108;
   --success-100:     #113b29;   --success-100-rgb: 17 59 41;
   --success-700:     #3dd68c;   --success-700-rgb: 61 214 140;

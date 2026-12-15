@@ -30,3 +30,17 @@ export function registrationClosedLabel(hackathon: RegistrationWindow): string {
   return hackathon.registerStartAt && new Date(hackathon.registerStartAt).getTime() > Date.now()
     ? '报名尚未开始' : '报名已截止';
 }
+
+/** Keep the list and the homepage on the same registration deep link. */
+export function eventAction(event: RegistrationWindow & {
+  id: string;
+  registrationMode?: string;
+  myRegistration?: { status: string } | null;
+}) {
+  const joined = !!event.myRegistration && event.myRegistration.status !== 'cancelled';
+  const open = isHackathonRegistrationOpen(event);
+  const external = event.registrationMode === 'external';
+  const label = joined ? '已报名' : !open ? registrationClosedLabel(event) : external ? '外部报名' : '立即报名';
+  const suffix = joined ? '?tab=participation' : open && !external ? '?register=1' : '';
+  return { joined, open, label, href: '/hackathons/' + event.id + suffix };
+}

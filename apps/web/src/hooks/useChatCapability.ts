@@ -16,9 +16,10 @@ import { chatApi, type ChatCapabilities } from '../lib/chatApi';
 
 const STALE_MS = 60_000;
 
-export function useChatCapability() {
+export function useChatCapability(active = true) {
   const query = useQuery<ChatCapabilities>({
     queryKey: ['chat-capabilities'],
+    enabled: active,
     queryFn: () => chatApi.getCapabilities(),
     staleTime: STALE_MS,
     // 失败时不抛错, 默认视为 enabled (用户自己的 BYOK 可能正常工作, 不应

@@ -165,7 +165,7 @@ it('keeps the registration form tab selected after saving its settings', async (
   fireEvent.click(await screen.findByRole('tab', { name: '报名表' }));
   fireEvent.click(screen.getByRole('button', { name: '保存报名设置' }));
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
-  await screen.findByText('黑客松设置已保存');
+  await screen.findByText('报名设置已保存');
   expect(screen.getByRole('tab', { name: '报名表' })).toHaveAttribute('aria-selected', 'true');
 });
 
@@ -179,8 +179,10 @@ it('saves configurable submission materials without overwriting separate invitat
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
   const payload = mockUpdate.mock.calls[0][1];
   expect(payload.submissionConfig.fields.demoUrl).toEqual({ enabled: true, required: true });
-  expect(payload.eventFormat).toBeNull();
-  expect(payload.location).toBe(HACKATHON.location);
+  expect(payload).not.toHaveProperty('eventFormat');
+  expect(payload).not.toHaveProperty('location');
+  expect(payload).not.toHaveProperty('title');
+  expect(payload).not.toHaveProperty('registrationMode');
   expect(payload.allowInvitations).toBeUndefined();
   expect(payload.inviteRewardEnabled).toBeUndefined();
   expect(screen.getByRole('tab', { name: '作品设置' })).toHaveAttribute('aria-selected', 'true');
@@ -197,6 +199,9 @@ it('exposes one basic save action and direct registration/work navigation above 
   expect(screen.getByLabelText('报名截止（选填）')).not.toBeRequired();
   fireEvent.click(screen.getByRole('button', { name: '保存基础信息' }));
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+  const basicPayload = mockUpdate.mock.calls[0][1];
+  expect(basicPayload.eventFormat).toBeNull();
+  expect(basicPayload.location).toBe(HACKATHON.location);
 });
 
 it('preserves newly saved invitation settings when switching tabs and saving again', async () => {

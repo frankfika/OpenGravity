@@ -293,6 +293,8 @@ export interface Hackathon {
     bannerUrl?: string | null;
     portraitBannerUrl?: string | null;
     status: HackathonStatus;
+    /** 发布态: false = 已下架，公开列表/详情/分享页不可见，后台仍可管理 */
+    published?: boolean;
     /** 渠道: open=自由报名, partner=合作黑客松 */
     channel?: HackathonChannel;
     startDate: Date | string;
@@ -595,6 +597,8 @@ export interface CreateHackathonRequest {
     inviteRewardPoints?: number;
     inviteRewardText?: string | null;
     inviteRewardMaxCount?: number | null;
+    /** 是否公开展示；false = 已下架（公开列表/详情/分享页/邀请链接 404，报名 403） */
+    published?: boolean;
 }
 export interface UpdateHackathonRequest extends Partial<CreateHackathonRequest> {
 }
@@ -685,6 +689,8 @@ export interface MyHackathonRegistration {
     reviewStatus: ReviewStatus;
     reviewNote?: string | null;
     reviewedAt?: Date | string | null;
+    /** Absent on older servers. An existing submission takes precedence over additional drafts. */
+    submissionState?: 'none' | 'draft' | 'submitted';
     hackathon: {
         id: string;
         title: string;
@@ -698,6 +704,7 @@ export interface MyHackathonRegistration {
         portraitBannerUrl?: string | null;
         registrationFields?: HackathonFormField[] | null;
         eventFormat?: 'online' | 'offline' | 'hybrid' | null;
+        submissionDeadline?: Date | string | null;
         submissionConfig?: HackathonSubmissionConfig | null;
     };
 }
@@ -794,4 +801,6 @@ export declare function registrationContactError(field: {
     label: string;
     type: string;
 }, value: unknown): string | null;
+export * from './discovery';
+export * from './topics';
 //# sourceMappingURL=index.d.ts.map

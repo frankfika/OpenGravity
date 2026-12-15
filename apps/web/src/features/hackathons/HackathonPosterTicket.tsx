@@ -1,11 +1,11 @@
-import { registrationClosedLabel, formatRegistrationDeadline, isHackathonRegistrationOpen } from './registrationAvailability';
+import { registrationClosedLabel, formatRegistrationDeadline, eventAction } from './registrationAvailability';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { HackathonChannel, HackathonStatus } from '@secondplanet/shared-types';
 import { cn } from '../../lib/cn';
 import { HackathonChannelBadge } from './HackathonChannelBadge';
 import {
-  isRealCoverImage,
+  posterImage, isRealCoverImage,
   resolveHackathonArtwork,
   resolveHackathonPortraitArtwork,
 } from '../home/WorkspaceCovers';
@@ -21,6 +21,7 @@ export interface HackathonPosterItem {
   channel?: HackathonChannel;
   startDate: string | Date;
   endDate: string | Date;
+  registrationMode?: string;
   registerStartAt?: string | Date | null;
   registerDeadline?: string | Date | null;
   location?: string | null;
@@ -71,9 +72,9 @@ export function HackathonPosterTicket({
     setPortraitFallback(false);
   }, [hackathon.bannerUrl, hackathon.portraitBannerUrl, hackathon.id]);
 
-  const customBanner = isRealCoverImage(hackathon.bannerUrl) ? hackathon.bannerUrl.trim() : null;
+  const customBanner = isRealCoverImage(hackathon.bannerUrl) ? posterImage(hackathon.bannerUrl.trim()) : null;
   const customPortrait = isRealCoverImage(hackathon.portraitBannerUrl)
-    ? hackathon.portraitBannerUrl.trim()
+    ? posterImage(hackathon.portraitBannerUrl.trim())
     : null;
   const portraitSrc =
     !portraitFallback && customPortrait
@@ -94,27 +95,11 @@ export function HackathonPosterTicket({
   const calDay = shanghaiParts.find((part) => part.type === 'day')?.value ?? '';
   const dateRange = `${startDate.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric' })} – ${endDate.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric' })}`;
 
-  const registered = hackathon.myRegistration?.status === 'registered' || hackathon.myRegistration?.status === 'checked_in' || hackathon.myRegistration?.status === 'approved';
-  const isOpen = isHackathonRegistrationOpen(hackathon);
+  const { joined: registered, open: isOpen, href: ctaHref, label } = eventAction(hackathon);
   const registrations = hackathon._count?.registrations ?? 0;
-  const deadlineTarget = hackathon.registerDeadline ? new Date(hackathon.registerDeadline) : endDate;
-  const diffMs = isOpen && hackathon.registerDeadline ? deadlineTarget.getTime() - Date.now() : -1;
-  const countdown =
-    diffMs > 0
-      ? diffMs >= 86_400_000
-        ? `距截止 ${Math.floor(diffMs / 86_400_000)} 天`
-        : `仅剩 ${Math.max(1, Math.floor(diffMs / 3_600_000))} 小时`
-      : null;
-
   const detailHref = `/hackathons/${hackathon.id}`;
-  const ctaHref = registered
-    ? `${detailHref}?tab=participation`
-    : isOpen
-      ? `${detailHref}?register=1`
-      : detailHref;
-
   const metaParts = [
-    `活动时间：${dateRange}`,
+    `比赛时间：${dateRange}`,
     formatHackathonLocation(hackathon),
     registrations > 0 ? `${registrations} 人已报名` : null,
   ].filter(Boolean);
@@ -122,18 +107,16 @@ export function HackathonPosterTicket({
   return (
     <article
       className={cn(
-        'group rounded-2xl bg-neutral-0 border border-neutral-200/80 hover:border-neutral-300 transition-colors motion-reduce:transition-none overflow-hidden flex flex-col',
+        'og-tile group p-3 flex flex-col',
         className,
       )}
     >
       {/* 列表统一横版比例，移动端优先展示活动名称与报名动作。 */}
       <Link
         to={detailHref}
-        aria-label={`查看活动：${hackathon.title}`}
-        className="block relative aspect-[16/10] max-h-56 overflow-hidden bg-neutral-950"
+        aria-label={`查看赛事：${hackathon.title}`}
+        className="block relative aspect-[16/9] rounded-2xl overflow-hidden bg-brand-50"
       >
-        <picture className="block w-full h-full">
-
           <img
             src={landscapeSrc}
             alt={hackathon.title}
@@ -147,9 +130,8 @@ export function HackathonPosterTicket({
               }
               if (!landscapeFallback) setLandscapeFallback(true);
             }}
-            className="w-full h-full object-cover "
+            className="w-full h-full object-cover"
           />
-        </picture>
 
         <div className="absolute left-3 top-3 rounded-xl bg-neutral-0/95 backdrop-blur-sm px-2.5 py-1 text-center shadow-sm">
           <div className="text-[10px] font-bold text-brand-900 leading-none">{calMonth}</div>
@@ -170,7 +152,7 @@ export function HackathonPosterTicket({
               报名中
             </span>
           ) : hackathon.status === 'upcoming' ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-info-700 text-ink-fg px-2.5 py-0.5 text-[11px] font-semibold shadow-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 text-brand-900 px-2.5 py-0.5 text-[11px] font-semibold shadow-sm">
               <span className="w-1.5 h-1.5 rounded-full bg-ink-fg" aria-hidden="true" />
               即将开赛
             </span>
@@ -183,7 +165,7 @@ export function HackathonPosterTicket({
       </Link>
 
       {/* 2. 标题 + 倒计时与元信息 + 3. 高亮入场票 CTA */}
-      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+      <div className="px-2 pt-4 pb-2 flex-1 flex flex-col justify-between gap-4">
         <div>
           <Link to={detailHref} className="block">
             <h3 className="text-base sm:text-lg font-bold tracking-tight text-neutral-900 group-hover:text-brand-900 transition-colors line-clamp-2">
@@ -191,44 +173,37 @@ export function HackathonPosterTicket({
             </h3>
           </Link>
           <div className="mt-1.5">
-            <HackathonChannelBadge channel={hackathon.channel} />
+            {(isOpen || hackathon.channel === 'partner') && <HackathonChannelBadge channel={hackathon.channel} />}
           </div>
           {hackathon.tagline?.trim() && (
             <p className="mt-2 text-sm text-neutral-600 leading-relaxed line-clamp-2">
               <span>{hackathon.tagline.trim()}</span>
             </p>
           )}
-          <p className="mt-2 text-xs text-neutral-600 tabular-nums">{formatRegistrationDeadline(hackathon)}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2 min-w-0">
-            {countdown && (
-              <span className="shrink-0 rounded-full bg-brand-50 text-brand-900 px-2 py-0.5 text-[10px] font-semibold">
-                {countdown}
-              </span>
-            )}
-            <p className="text-xs text-neutral-600 leading-relaxed tabular-nums">{metaParts.join(' · ')}</p>
-          </div>
+          <p className="mt-3 text-xs text-neutral-600 leading-relaxed tabular-nums">{metaParts.join(' · ')}</p>
+          {isOpen && !registered && <p className="mt-1 text-xs text-brand-900">{formatRegistrationDeadline(hackathon)}</p>}
         </div>
 
         {registered ? (
           <Link
             to={ctaHref}
-            className="inline-flex w-full h-11 items-center justify-center rounded-md bg-brand-50 text-brand-900 hover:bg-brand-100 text-sm font-semibold transition-colors motion-reduce:transition-none"
+            className="inline-flex w-full h-11 items-center justify-center rounded-full bg-brand-50 text-brand-900 hover:bg-brand-100 text-sm font-semibold transition-colors motion-reduce:transition-none"
           >
             已报名 · 查看详情
           </Link>
         ) : isOpen ? (
           <Link
             to={ctaHref}
-            className="inline-flex w-full h-11 items-center justify-center rounded-md bg-brand-700 text-ink-fg dark:text-neutral-950 hover:bg-brand-900 text-sm font-semibold transition-colors motion-reduce:transition-none"
+            className="inline-flex w-full h-11 items-center justify-center rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 hover:bg-brand-900 text-sm font-semibold transition-colors motion-reduce:transition-none"
           >
-            立即报名
+            {label}
           </Link>
         ) : (
           <Link
             to={ctaHref}
-            className="inline-flex w-full h-11 items-center justify-center rounded-md bg-neutral-100 text-neutral-700 hover:bg-neutral-200 text-sm font-semibold transition-colors motion-reduce:transition-none"
+            className="inline-flex w-full h-11 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 hover:bg-neutral-200 text-sm font-semibold transition-colors motion-reduce:transition-none"
           >
-            查看详情（不可报名）
+            查看详情
           </Link>
         )}
       </div>

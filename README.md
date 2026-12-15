@@ -18,7 +18,9 @@ OpenGravity is an AI-native learning and knowledge-exploration platform: persona
 
 ## Release status
 
-The repository describes the **v1.13.1 release**. The latest Git release tag is **v1.13.1**. The hackathon changes described below require the updated web app, API and database migrations together. Check the running environment for its deployed version.
+**Upgrading from v1.15.0 to main** requires applying `20261215090000_topic_works` and `20261215140000_hackathon_audience` in order before updating the API and web app. See the [hackathon operations guide](./docs/features/hackathon-lifecycle.md) and [topic configuration](./docs/OPEN_GRAVITY_TOPICS.md).
+
+The **v1.15.0** release introduces OpenGravity. Deploy the web app and API together. This release adds no database migration. See [CHANGELOG.md](./CHANGELOG.md) for details.
 
 Run `pnpm docs:check` to validate documentation links. See [Common commands](#common-commands) for tests and release checks.
 

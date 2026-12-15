@@ -1,3 +1,4 @@
+import { DocumentTextArea } from '../../components/DocumentTextArea';
 /**
  * PracticeSubmissionForm — 实践项目「成果提交」表单 (P1-3)
  *
@@ -122,10 +123,10 @@ export function PracticeSubmissionForm({
         <label htmlFor={notesId} className="block text-xs font-medium text-neutral-700 mb-1">
           成果说明
         </label>
-        <textarea
+        <DocumentTextArea
           id={notesId}
           value={notes}
-          onChange={(e) => setNotes(e.target.value)}
+          onValue={setNotes}
           rows={2}
           placeholder="简单说明你做了什么、踩了哪些坑…"
           className="w-full rounded-xl border border-neutral-200 bg-neutral-0 px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 transition-colors resize-y"
@@ -136,7 +137,7 @@ export function PracticeSubmissionForm({
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-neutral-900 text-neutral-0 px-4 text-xs font-semibold hover:bg-neutral-800 transition-colors disabled:opacity-50"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-4 text-xs font-semibold hover:bg-brand-900 transition-colors disabled:opacity-50"
         >
           <Send className="w-3.5 h-3.5" aria-hidden="true" />
           提交成果并标记完成

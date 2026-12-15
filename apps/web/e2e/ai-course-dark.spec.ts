@@ -18,6 +18,8 @@ test('AI Hub accent surface remains readable in dark mode', async ({ page }) => 
   } }));
   await page.route('**/api/v1/auth/providers', (route) => route.fulfill({ json: { providers: [] } }));
   await page.route('**/api/v1/auth/identities', (route) => route.fulfill({ json: [] }));
+  // 导航用登录身份读取助手能力，测试会话只能交给本地模拟接口。
+  await page.route('**/api/v1/chat/capabilities', (route) => route.fulfill({ json: { enabled: true } }));
   await page.route('**/api/v1/ai-personal-courses/capabilities', (route) => route.fulfill({ json: { enabled: true } }));
   await page.route('**/api/v1/learning-projects/me**', (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
   await page.route('**/api/v1/top-nav**', (route) => route.fulfill({ json: [] }));

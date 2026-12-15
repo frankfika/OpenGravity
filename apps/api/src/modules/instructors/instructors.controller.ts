@@ -6,6 +6,7 @@ import {
   Delete,
   Put,
   Body,
+  Req,
   Param,
   Query,
   UseGuards,
@@ -26,6 +27,10 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { UserRole } from '@prisma/client';
+
+export interface AuthenticatedRequest {
+  user: { userId: string };
+}
 
 // =============================================================
 // 前台公开端点
@@ -85,29 +90,42 @@ export class InstructorsAdminController {
   @Post()
   @ApiOperation({ summary: '新建讲师 (admin)' })
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() dto: CreateInstructorDto) {
-    return this.service.create(dto);
+  async create(
+    @Body() dto: CreateInstructorDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.create(dto, req.user.userId);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: '更新讲师 (admin)' })
   @ApiParam({ name: 'id' })
-  async update(@Param('id') id: string, @Body() dto: UpdateInstructorDto) {
-    return this.service.update(id, dto);
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateInstructorDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.update(id, dto, req.user.userId);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: '软删讲师 (admin, 置草稿 + 解除所有 link)' })
   @ApiParam({ name: 'id' })
   @HttpCode(HttpStatus.OK)
-  async softDelete(@Param('id') id: string) {
-    return this.service.softDelete(id);
+  async softDelete(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.softDelete(id, req.user.userId);
   }
 
   @Post('reorder')
   @ApiOperation({ summary: '拖拽排序讲师 (admin, 一次提交完整 ID 列表)' })
-  async reorder(@Body() dto: ReorderInstructorsDto) {
-    return this.service.reorder(dto);
+  async reorder(
+    @Body() dto: ReorderInstructorsDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.reorder(dto, req.user.userId);
   }
 }
 
@@ -135,8 +153,12 @@ export class CourseInstructorsAdminController {
   @ApiOperation({ summary: '挂一个讲师/导师到课程 (admin)' })
   @ApiParam({ name: 'courseId' })
   @HttpCode(HttpStatus.CREATED)
-  async link(@Param('courseId') courseId: string, @Body() dto: LinkCourseDto) {
-    return this.service.linkToCourse(courseId, dto);
+  async link(
+    @Param('courseId') courseId: string,
+    @Body() dto: LinkCourseDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.linkToCourse(courseId, dto, req.user.userId);
   }
 
   @Delete(':linkId')
@@ -147,8 +169,9 @@ export class CourseInstructorsAdminController {
   async unlink(
     @Param('courseId') courseId: string,
     @Param('linkId') linkId: string,
+    @Req() req: AuthenticatedRequest,
   ) {
-    return this.service.unlinkFromCourse(courseId, linkId);
+    return this.service.unlinkFromCourse(courseId, linkId, req.user.userId);
   }
 
   @Put()
@@ -157,7 +180,8 @@ export class CourseInstructorsAdminController {
   async syncLinks(
     @Param('courseId') courseId: string,
     @Body() dto: SyncCourseLinksDto,
+    @Req() req: AuthenticatedRequest,
   ) {
-    return this.service.syncCourseLinks(courseId, dto);
+    return this.service.syncCourseLinks(courseId, dto, req.user.userId);
   }
 }

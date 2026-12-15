@@ -15,7 +15,9 @@
 | 许可证 | 专有授权，保留所有权利，见 [LICENSE](./LICENSE) |
 | 治理 | [产品策略](./docs/PRODUCT_STRATEGY.md) · [贡献指南](./CONTRIBUTING.md) · [安全策略](./SECURITY.md) · [商标声明](./TRADEMARKS.md) |
 
-当前仓库为 **v1.13.1 发布版本**，最新 Git 发布标签为 **v1.13.1**。以下黑客松流程以当前代码为准，目标环境需同时更新前端、API 并执行数据库迁移。实际线上能力以环境部署版本为准。
+**main 分支升级提示**　从 v1.15.0 升级时，先按顺序应用 `20261215090000_topic_works` 和 `20261215140000_hackathon_audience`，再更新 API 和前端。参见[跨届报名库与回访](./docs/features/hackathon-lifecycle.md)和[话题配置](./docs/OPEN_GRAVITY_TOPICS.md)。
+
+**v1.15.0** 发布 OpenGravity。前端和 API 需要一起部署，本次没有新增数据库迁移。更新内容见 [CHANGELOG.md](./CHANGELOG.md)。
 
 运行 `pnpm docs:check` 检查文档链接，开发、测试和部署命令见本文对应章节。
 

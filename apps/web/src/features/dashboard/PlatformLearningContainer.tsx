@@ -1,3 +1,4 @@
+import { DocumentTextArea } from '../../components/DocumentTextArea';
 /**
  * DashboardPage — P0-6 学习中心三栏布局
  *
@@ -409,11 +410,11 @@ export function NotesPanel({
         <label htmlFor="lesson-note" className="text-sm font-semibold text-neutral-900">
           在 {formatDuration(Math.round(positionSec))} 添加笔记
         </label>
-        <textarea
+        <DocumentTextArea
           ref={inputRef}
           id="lesson-note"
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onValue={setDraft}
           rows={3}
           maxLength={4000}
           placeholder="记录本节重点、疑问或实践想法…"
@@ -526,9 +527,9 @@ function NoteItem({
             setEditing(false);
           }}
         >
-          <textarea
+          <DocumentTextArea
             value={content}
-            onChange={(event) => setContent(event.target.value)}
+            onValue={setContent}
             rows={3}
             className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
           />
@@ -1387,6 +1388,7 @@ export function PlatformLearningContainer({ courseId: routeCourseId, lessonId: r
     mutationFn: (lessonId: string) => progressApi.completeLesson(lessonId),
     onSuccess: async (data, lessonId) => {
       queryClient.invalidateQueries({ queryKey: ['dashboard-progress'] });
+      queryClient.invalidateQueries({ queryKey: ['learning-home'] });
       queryClient.invalidateQueries({ queryKey: ['my-progress'] });
       // P1-5: 积分 / 徽章的余额页也要跟着刷新, 否则用户点完完成去「我的积分」
       // 看到的还是旧数字。

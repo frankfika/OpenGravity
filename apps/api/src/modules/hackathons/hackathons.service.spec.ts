@@ -7,7 +7,7 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { HackathonsService } from './hackathons.service';
-import { CreateSubmissionDto, UpdateSubmissionDto } from './hackathons.dto';
+import { CreateSubmissionDto, UpdateSubmissionDto, ListSubmissionsDto } from './hackathons.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogService } from '../audit/audit-log.service';
 import { HackathonChannel, HackathonStatus, Prisma, ReviewStatus, SubmissionStatus, UserRole } from '@prisma/client';
@@ -44,6 +44,7 @@ const mockPrisma: any = {
     update: jest.fn(),
   },
   announcement: {
+    update: jest.fn(),
     findMany: jest.fn(),
     create: jest.fn(),
   },
@@ -90,6 +91,23 @@ const mockUploads: any = {
 
 describe('HackathonsService', () => {
   let service: HackathonsService;
+
+  it('limits announcement edits to the requested hackathon and keeps Markdown', async () => {
+    service = await buildService();
+    const data = { title: '更正', content: '## 赛程\n![图](/images/test.png)', isPinned: true };
+    mockPrisma.announcement.update.mockResolvedValueOnce({ id: 'a1', ...data });
+    await service.updateAnnouncement('h1', 'a1', data, 'admin');
+    expect(mockPrisma.announcement.update).toHaveBeenCalledWith({ where: {id: 'a1', hackathonId:'h1'}, data });
+  });
+
+  it('hides unpublished announcements from non-admin readers', async () => {
+    service = await buildService();
+    mockPrisma.hackathon.findUnique.mockResolvedValue({published: false});
+    await expect(service.getAnnouncements('h1')).rejects.toThrow(NotFoundException);
+    mockPrisma.announcement.findMany.mockResolvedValueOnce([]);
+    await expect(service.getAnnouncements('h1', true)).resolves.toEqual([]);
+  });
+
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -154,6 +172,81 @@ describe('HackathonsService', () => {
     }).compile();
     return module.get<HackathonsService>(HackathonsService);
   }
+
+  describe('后台检索与下载', () => {
+    beforeEach(async () => {
+      service = await buildService();
+      mockPrisma.hackathon.findUnique.mockResolvedValue({ id: 'h1' });
+    });
+
+    it('管理员能检索第 100 场之后的活动，公开列表不使用后台分页', async () => {
+      mockPrisma.hackathon.findMany.mockResolvedValue([]);
+      await service.findAll({ adminPage: 6, search: '创新', includeUnpublished: true });
+      expect(mockPrisma.hackathon.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        skip: 100, take: 21, where: { OR: expect.arrayContaining([{ title: { contains: '创新' } }]) },
+      }));
+      await service.findAll({ adminPage: 6 });
+      expect(mockPrisma.hackathon.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+        take: 100, where: expect.objectContaining({ published: true }),
+      }));
+    });
+
+    it('作品导出沿用列表条件且跨页，保护危险单元格，不带提取码和附件', async () => {
+      const query = { search: ' 小陈 ', status: SubmissionStatus.winner, page: 2, limit: 20 };
+      mockPrisma.submission.count.mockResolvedValue(23);
+      mockPrisma.submission.findMany.mockResolvedValue([{
+        id: 's1', title: '  =1+1', user: { name: '小陈', email: 'chen@example.test' },
+        feedback: '引号"与,逗号', score: 0, status: 'winner', materialsAccessCode: 'secret-code',
+        attachments: [{ key: 'private-key' }], submittedAt: new Date('2026-01-01T04:00:00Z'),
+      }]);
+      const page = await service.listSubmissions('h1', query);
+      expect(page).toMatchObject({ total: 23, page: 2, items: [{ score: 0 }] });
+      const csv = await service.exportSubmissionsCsv('h1', query);
+      const [[list], [download]] = mockPrisma.submission.findMany.mock.calls;
+      expect(list).toMatchObject({ skip: 20, take: 20, where: {
+        hackathonId: 'h1', deletedAt: null, status: 'winner',
+        OR: [{title:{contains:'小陈'}},{user:{name:{contains:'小陈'}}},{user:{email:{contains:'小陈'}}}],
+      } });
+      expect(download.where).toEqual(list.where);
+      expect(download.orderBy).toEqual(list.orderBy);
+      expect(download).not.toHaveProperty('take');
+      expect(download).not.toHaveProperty('skip');
+      expect(download.select).not.toHaveProperty('materialsAccessCode');
+      expect(download.select).not.toHaveProperty('attachments');
+      expect(csv).toContain('"\'  =1+1"');
+      expect(csv).toContain('"获奖","0","引号""与,逗号"');
+      expect(csv).toContain('12:00:00');
+      expect(csv).not.toMatch(/secret-code|private-key/);
+    });
+
+    it('拒绝无效作品条件和超限分页', async () => {
+      const dto = plainToInstance(ListSubmissionsDto, { page: '0', limit: '101', status: 'active' });
+      expect((await validate(dto)).map(e => e.property).sort()).toEqual(['limit', 'page', 'status']);
+    });
+
+    it('历史对象快照和数组答案可下载，报名筛选条件与列表相同', async () => {
+      mockPrisma.hackathonRegistration.findMany.mockResolvedValue([{
+        userId: 'u', status: 'checked_in', registeredAt: new Date(),
+        formSnapshot: { fields: [{ id: 'old', label: '原赛道', type: 'text' }] },
+        answers: [{ fieldId: 'old', value: '硬件组' }],
+      }]);
+      const query = { status: 'active' as const, search: '硬件组' };
+      await service.listRegistrations('h1', query);
+      const csv = await service.exportRegistrationsCsv('h1', query);
+      const calls = mockPrisma.hackathonRegistration.findMany.mock.calls;
+      expect(calls[0][0].where).toEqual(calls[1][0].where);
+      expect(csv).toContain('原赛道');
+      expect(csv).toContain('硬件组');
+    });
+
+    it('不能保存重复或空白选项', async () => {
+      for (const options of [['A', ' A'], [' ']]) {
+        await expect(service.update('h1', { registrationFields: [
+          { id: 'group', label: '赛道', type: 'select', required: false, options },
+        ] })).rejects.toThrow(/选项/);
+      }
+    });
+  });
 
   describe('findAll', () => {
     it('应根据日期修正未及时推进的 upcoming/active 状态并正确筛选', async () => {
@@ -648,7 +741,7 @@ describe('HackathonsService', () => {
       expect(mockPrisma.hackathonRegistration.update).not.toHaveBeenCalled();
     });
 
-    it('已取消再报名应 update 回 registered; 取消后重报必须重置审核状态为 pending (P1-2)', async () => {
+    it('已取消再报名恢复有效，记录重报时间并清除上次签到', async () => {
       service = await buildService();
       mockPrisma.hackathon.findUnique.mockResolvedValue({
         id: 'h1',
@@ -676,6 +769,9 @@ describe('HackathonsService', () => {
       expect(updateArg.data.reviewStatus).toBe(ReviewStatus.approved);
       expect(updateArg.data.reviewedAt).toBeInstanceOf(Date);
       expect(updateArg.data.reviewedById).toBeNull();
+      expect(updateArg.data.lastRejoinedAt).toBeInstanceOf(Date);
+      expect(updateArg.data.checkedInAt).toBeNull();
+      expect(updateArg.data.registeredAt).toBeUndefined();
       expect(updateArg.data.deletedAt).toBeNull();
     });
 
@@ -715,6 +811,22 @@ describe('HackathonsService', () => {
           }),
         }),
       );
+    });
+
+    it('签到后更新报名资料保留签到状态，不记作取消后重报', async () => {
+      service = await buildService();
+      mockPrisma.hackathon.findUnique.mockResolvedValue({
+        id: 'h1', status: HackathonStatus.active, registerDeadline: null, registrationFields: [],
+      });
+      mockPrisma.hackathonRegistration.findUnique.mockResolvedValue({
+        id: 'checked', status: 'checked_in', answers: { old: '旧值' }, formSnapshot: [],
+      });
+      mockPrisma.hackathonRegistration.update.mockResolvedValue({ id: 'checked', status: 'checked_in' });
+      await service.register('u1', 'h1');
+      const { data } = mockPrisma.hackathonRegistration.update.mock.calls[0][0];
+      expect(data.status).toBe('checked_in');
+      expect(data).not.toHaveProperty('checkedInAt');
+      expect(data).not.toHaveProperty('lastRejoinedAt');
     });
 
     it('内容未变的并发重报不应覆盖审核结论 (返回原记录, 不触发 update)', async () => {
@@ -1159,6 +1271,22 @@ describe('HackathonsService', () => {
   // listMyRegistrations —— 「我的黑客松」
   // ============================================================
   describe('listMyRegistrations', () => {
+    it.each([
+      [[], 'none'],
+      [[{ status: 'draft' }], 'draft'],
+      [[{ status: 'draft' }, { status: 'winner' }], 'submitted'],
+    ] as const)('只读本人未删除作品，并只输出进度 %j', async (submissions, expected) => {
+      service = await buildService();
+      mockPrisma.hackathonRegistration.findMany.mockResolvedValue([{
+        hackathon: { status: 'active', startDate: new Date(), endDate: new Date(), submissions },
+      }]);
+      const [record] = await service.listMyRegistrations('user-5');
+      expect(mockPrisma.hackathonRegistration.findMany.mock.calls[0][0].include.hackathon.select.submissions)
+        .toEqual({ where: { userId: 'user-5', deletedAt: null }, select: { status: true } });
+      expect(record.submissionState).toBe(expected);
+      expect(record.hackathon).not.toHaveProperty('submissions');
+    });
+
     it('我报名的黑客松按报名时间倒序返回且排除已取消的报名', async () => {
       service = await buildService();
       mockPrisma.hackathonRegistration.findMany.mockResolvedValue([
@@ -1185,6 +1313,7 @@ describe('HackathonsService', () => {
             bannerUrl: null,
             portraitBannerUrl: null,
             registrationFields: [],
+            submissions: [],
           },
         },
       ]);
@@ -1251,6 +1380,7 @@ describe('HackathonsService', () => {
             bannerUrl: null,
             portraitBannerUrl: null,
             registrationFields: [],
+            submissions: [],
           },
         },
       ]);

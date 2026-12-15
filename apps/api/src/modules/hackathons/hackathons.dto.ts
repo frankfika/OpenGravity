@@ -1,5 +1,7 @@
 import {
   IsString,
+  Matches,
+  IsByteLength,
   IsDefined,
   IsOptional,
   IsEnum,
@@ -16,7 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType, OmitType } from '@nestjs/swagger';
 import {
   HackathonStatus,
   HackathonChannel,
@@ -118,6 +120,7 @@ export class CreateHackathonDto {
 
   @ApiProperty({ description: '黑客松描述' })
   @IsString()
+  @IsByteLength(0, 65535)
   description: string;
 
   @ApiPropertyOptional({ description: '活动海报 URL (http/https 或 /images/...)' })
@@ -176,11 +179,13 @@ export class CreateHackathonDto {
   @ApiPropertyOptional({ description: '比赛规则' })
   @IsOptional()
   @IsString()
+  @IsByteLength(0, 65535)
   rules?: string;
 
   @ApiPropertyOptional({ description: '作品提交要求，建议逐行填写清单' })
   @IsOptional()
   @IsString()
+  @IsByteLength(0, 65535)
   submissionRequirements?: string;
 
   @ApiPropertyOptional({ type: HackathonSubmissionConfigDto })
@@ -207,6 +212,7 @@ export class CreateHackathonDto {
   @ApiPropertyOptional({ description: '奖项设置' })
   @IsOptional()
   @IsString()
+  @IsByteLength(0, 65535)
   prizes?: string;
 
   @ApiPropertyOptional({ description: '外链 CTA URL (报名 / 了解更多 / 官网 等任意一个)' })
@@ -311,6 +317,12 @@ export class ListRegistrationsDto {
   @Min(1)
   @Max(100)
   limit?: number;
+}
+
+export class ListSubmissionsDto extends OmitType(ListRegistrationsDto, ['status'] as const) {
+  @IsOptional()
+  @IsEnum(SubmissionStatus)
+  status?: SubmissionStatus;
 }
 
 /** 管理员对单条报名执行的操作：签到 / 代取消（都写审计） */
@@ -453,16 +465,20 @@ export class UpdateSubmissionDto {
 
 export class CreateAnnouncementDto {
   @ApiProperty({ description: '公告标题' })
+  @Matches(/\S/)
   @IsString()
   @MaxLength(200)
   title: string;
 
   @ApiProperty({ description: '公告内容' })
+  @Matches(/\S/)
   @IsString()
+  @IsByteLength(0, 65535)
   content: string;
 
   @ApiPropertyOptional({ description: '是否置顶', default: false })
   @IsOptional()
+  @IsBoolean()
   isPinned?: boolean;
 }
 
@@ -476,6 +492,7 @@ export class JudgeSubmissionDto {
   @ApiPropertyOptional({ description: '评语' })
   @IsOptional()
   @IsString()
+  @IsByteLength(0, 65535)
   feedback?: string;
 
   @ApiPropertyOptional({ enum: SubmissionStatus, description: '评审后状态' })
@@ -510,6 +527,7 @@ export class CreateJudgeDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsByteLength(0, 65535)
   bio?: string;
 
   @ApiPropertyOptional()
@@ -548,6 +566,7 @@ export class UpdateJudgeDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsByteLength(0, 65535)
   bio?: string;
 
   @ApiPropertyOptional()

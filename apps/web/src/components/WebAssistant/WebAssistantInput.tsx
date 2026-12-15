@@ -76,6 +76,7 @@ export function WebAssistantInput({
         placeholder={placeholder}
         disabled={disabled || isSending}
         rows={1}
+        aria-label="给 AI 助手的消息"
         data-testid="chat-input"
         className={cn(
           'flex-1 resize-none px-3.5 py-2 text-base sm:text-sm',

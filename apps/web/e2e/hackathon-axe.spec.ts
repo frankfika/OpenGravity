@@ -1,11 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 const STUDENT = { email: process.env.E2E_STUDENT_EMAIL ?? 'student@test.com', password: process.env.E2E_STUDENT_PASSWORD ?? '123456' };
 const ADMIN = { email: process.env.E2E_ADMIN_EMAIL ?? 'admin@opencsg.com', password: process.env.E2E_ADMIN_PASSWORD ?? 'admin123' };
-// 每次 worker 跑都用独立标题: Playwright 重试会在同一个库里留下上一轮的 fixture,
-// 固定标题会让「列表里的标题按钮」命中多个元素(strict mode violation)。
-const TITLE = `axe 门禁自包含测试赛 ${Date.now()}`;
+// 同一进程可能多次执行 beforeAll。每次创建活动都要有独立名称。
+let eventTitle: string;
 
 async function login(page: Page, email: string, password: string) {
   await page.goto('/auth/login');
@@ -46,11 +46,13 @@ let hackathonId = '';
 // CI 是全新种子库, 不能依赖本地开发库里的固定活动 id — 每个 worker 自给自足:
 // 管理员建一个进行中的站内报名活动, 学员报名(使 ParticipantHub 渲染「我的报名」面板)。
 test.beforeAll(async ({ browser }) => {
+  hackathonId = '';
+  eventTitle = `axe 门禁自包含测试赛 ${randomUUID().slice(0, 8)}`;
   const adminContext = await browser.newContext();
   const adminPage = await adminContext.newPage();
   await login(adminPage, ADMIN.email, ADMIN.password);
   const createRes = await authedRequest(adminContext, adminPage, 'POST', '/api/v1/hackathons', {
-    title: TITLE,
+    title: eventTitle,
     description: 'axe e2e gate fixture — 审核前参赛面板门禁',
     status: 'active',
     startDate: inDays(1),
@@ -116,10 +118,10 @@ test.describe('hackathon pages axe gate', () => {
   test('participant pages light + dark', async ({ page }) => {
     await login(page, STUDENT.email, STUDENT.password);
     await page.goto(`/hackathons/${hackathonId}`);
-    await expect(page.getByRole('heading', { name: TITLE })).toBeVisible({ timeout: 15_000 });
-    // 参与者界面现在直接落在详情页(报名 / 提交作品 / 组队 / 公告 section)。
-    // 早期的「我的参赛」tab 属于已下线的 CanvasDetailViews 卡片式设计,不再存在,
-    // 之前这条用例在 detail-light 就因对比度告警中断,participant 那半边门禁实际一直没跑到。
+    await expect(page.getByRole('heading', { name: eventTitle })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('link', { name: '我的参赛' })).toHaveAttribute('aria-current', 'page');
+    await axe(page, 'participation-light');
+    await page.getByRole('link', { name: '赛事介绍' }).click();
     await axe(page, 'detail-light');
     // 直接挂 dark class, 保证暗色门禁真的在暗色下跑
     await page.evaluate(() => {
@@ -128,6 +130,8 @@ test.describe('hackathon pages axe gate', () => {
     });
     await page.waitForTimeout(400);
     await axe(page, 'detail-dark');
+    await page.getByRole('link', { name: '我的参赛' }).click();
+    await axe(page, 'participation-dark');
   });
 
   test('admin hackathon workspaces', async ({ page, isMobile }) => {
@@ -137,7 +141,7 @@ test.describe('hackathon pages axe gate', () => {
     await page.goto('/admin/hackathons');
     // 列表里活动标题本身就是编辑入口(不再有单独的「管理」按钮)
     // exact: true —— 「取消活动 {标题}」「删除活动 {标题}」的 aria-label 也含标题, 子串匹配会命中多个
-    const titleButton = page.getByRole('button', { name: TITLE, exact: true });
+    const titleButton = page.getByRole('button', { name: eventTitle, exact: true });
     await expect(titleButton).toBeVisible({ timeout: 15_000 });
     await titleButton.click();
     // 页签已从 7 个收敛为 4 个: 基础信息 / 报名表 / 作品设置 / 邀请设置
@@ -153,8 +157,96 @@ test.describe('hackathon pages axe gate', () => {
     await page.waitForTimeout(800);
     await axe(page, 'admin-invitations');
     // 报名人员 / 邀请统计 / 参赛作品 已拆到独立 people 页
+    // Keep the detail request pending to exercise the actual loading state deterministically.
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route(`**/api/v1/hackathons/${hackathonId}?*`, async route => {
+      await pending;
+      await route.continue();
+    }, { times: 1 });
     await page.goto(`/admin/hackathons/${hackathonId}/people`);
-    await page.waitForTimeout(800);
+    try {
+      await expect(page.getByText('正在加载活动数据…')).toBeVisible();
+      await expect(page.getByRole('tablist', { name: '活动数据' })).toHaveCount(0);
+      await axe(page, 'admin-people-loading');
+    } finally {
+      release();
+    }
+    await expect(page.getByRole('tabpanel', { name: '报名人员' })).toBeVisible();
     await axe(page, 'admin-people');
   });
+});
+
+test('管理员分区编辑图文，保存后游客可读，普通账号不能修改公告', async ({ page, isMobile, browser }) => {
+  test.skip(isMobile, '后台在桌面端编辑，公开页同时验证窄屏');
+  await login(page, ADMIN.email, ADMIN.password);
+  await page.goto('/admin/hackathons/' + hackathonId);
+  const editor = (name: string) => page.getByRole('group', { name, exact: true });
+  const text = (name: string) => editor(name).getByRole('textbox').first();
+  const rules = editor('比赛规则');
+  await text('赛事介绍').fill('## 赛程安排\n\n**欢迎参加**');
+  await text('奖项说明').fill('|名次|奖励|\n|---|---|\n|第一名|纪念奖杯|');
+  await text('比赛规则').fill('## 组队要求\n\n');
+  if (process.env.E2E_STORAGE_ENABLED === 'true') {
+    await rules
+      .locator('input[type=file][accept*="image/png"]')
+      .setInputFiles('public/images/open-gravity.webp');
+    await expect(text('比赛规则')).toHaveValue(/!\[open-gravity\].*hackathons\/content\//);
+  } else {
+    await rules.getByRole('button', { name: '图片', exact: true }).click();
+    await rules.getByLabel('图片地址').fill('/images/open-gravity.webp');
+    await rules.getByLabel('图片说明').fill('open-gravity');
+    await rules.getByRole('button', { name: '插入图片' }).click();
+  }
+  await rules.getByRole('button', { name: '预览' }).click();
+  await expect(rules.getByRole('img', { name: 'open-gravity' })).toBeVisible();
+  await page.getByRole('button', { name: '保存基础信息' }).click();
+  await expect(page.getByText('黑客松设置已保存')).toBeVisible();
+  await page.reload();
+  await expect(text('奖项说明')).toHaveValue(/纪念奖杯/);
+  await expect(text('比赛规则')).toHaveValue(/open-gravity/);
+  await page.getByRole('tab', { name: '作品设置' }).click();
+  await text('作品提交要求').fill('- **提交演示视频**');
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith('/hackathons/' + hackathonId) && r.request().method() === 'PATCH',
+  );
+  await page.getByRole('button', { name: '保存作品设置' }).click();
+  expect((await saved).ok()).toBeTruthy();
+  await page.getByRole('tab', { name: '赛事公告' }).click();
+  await page.getByLabel(/公告标题/).fill('赛程更新');
+  await text('公告正文').fill('## 新赛程');
+  await page.getByRole('tab', { name: '基础信息' }).click();
+  await page.getByRole('tab', { name: '赛事公告' }).click();
+  await expect(text('公告正文')).toHaveValue('## 新赛程');
+  await page.getByRole('button', { name: '发布公告' }).click();
+  await page.getByRole('button', { name: '编辑公告' }).click();
+  await text('公告正文').fill('## 最终赛程\n\n![公告图](/images/open-gravity.webp)');
+  await page.getByRole('button', { name: '保存公告' }).click();
+  await expect(page.getByText('公告已更新')).toBeVisible();
+  const guest = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  try {
+    await guest.goto('/hackathons/' + hackathonId);
+    await expect(guest.getByRole('heading', { name: '赛程安排' })).toBeVisible();
+    await guest.getByRole('link', { name: '规则与奖项' }).click();
+    await expect(guest.getByRole('heading', { name: '组队要求' })).toBeVisible();
+    await expect(guest.getByRole('cell', { name: '纪念奖杯' })).toBeVisible();
+    await expect(guest.locator('strong', { hasText: '提交演示视频' })).toBeVisible();
+    const image = guest.getByRole('img', { name: 'open-gravity' });
+    await image.scrollIntoViewIfNeeded();
+    await expect.poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await guest.getByRole('link', { name: /公告/ }).click();
+    await expect(guest.getByRole('heading', { name: '最终赛程' })).toBeVisible();
+    await expect(guest.getByRole('img', { name: '公告图' })).toBeVisible();
+    const path = '/api/v1/hackathons/' + hackathonId + '/announcements';
+    const [item] = await (await guest.request.get(path)).json();
+    await login(guest, STUDENT.email, STUDENT.password);
+    const denied = await authedRequest(guest.context(), guest, 'PATCH', path + '/' + item.id, {
+      title: '不能覆盖',
+      content: '未授权',
+    });
+    expect(denied.status()).toBe(403);
+  } finally {
+    await guest.close();
+  }
 });

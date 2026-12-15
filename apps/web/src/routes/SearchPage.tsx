@@ -1,3 +1,4 @@
+import { categories, expired, useDiscovery } from '../features/home/discovery';
 /**
  * SearchPage — P1-2 全站搜索结果页
  *
@@ -97,10 +98,14 @@ export function SearchPage() {
     return g.filter((x) => x.type === activeType);
   }, [data, activeType]);
 
+  const { entries } = useDiscovery();
+  const keyword = debouncedQ.trim().toLowerCase();
+  const community = entries.filter(item => keyword && !expired(item, Date.now()) &&
+    [categories[item.kind], item.title, item.summary, item.topic].join(' ').toLowerCase().includes(keyword));
   const totalCount = useMemo(() => {
-    if (!data) return 0;
-    return data.counts.course + data.counts.degree + data.counts.hackathon + data.counts.instructor;
-  }, [data]);
+    if (!data) return community.length;
+    return community.length + data.counts.course + data.counts.degree + data.counts.hackathon + data.counts.instructor;
+  }, [data, community.length]);
 
   const handleTypeChange = (t: SearchResultType | 'all') => {
     setActiveType(t);
@@ -113,9 +118,9 @@ export function SearchPage() {
   return (
     <div className="bg-neutral-50 min-h-[60vh]">
       {/* 顶部 header */}
-      <section className="bg-neutral-0 border-b border-neutral-200/80">
+      <section className="og-band">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">
+          <h1 className="og-title og-star">
             {urlQ ? `搜索「${urlQ}」` : '全站搜索'}
           </h1>
           <p className="mt-1.5 text-sm text-neutral-500">
@@ -150,7 +155,7 @@ export function SearchPage() {
       </section>
 
       {/* 结果类型筛选 */}
-      <section className="bg-neutral-0 border-b border-neutral-200/80 sticky top-14 sm:top-16 z-30">
+      <section className="bg-neutral-0 border-b border-neutral-200/80 og-toolstrip">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
           <div className="flex items-center gap-2 overflow-x-auto pb-1 flex-nowrap" role="tablist" aria-label="搜索结果类型">
             {TYPE_TABS.map((t) => {
@@ -197,7 +202,7 @@ export function SearchPage() {
               </Card>
             ))}
           </div>
-        ) : groups.every((g) => g.items.length === 0) ? (
+        ) : !(activeType === 'all' && community.length) && groups.every((g) => g.items.length === 0) ? (
           <EmptyState
             icon={<SearchIcon className="w-6 h-6" />}
             title={urlQ ? '没找到相关内容' : '请输入搜索词'}
@@ -216,6 +221,13 @@ export function SearchPage() {
           />
         ) : (
           <div className="space-y-10">
+            {activeType === 'all' && community.length > 0 && <section>
+              <h2 className="text-lg font-bold">项目与社区</h2>
+              {community.map((row, i) => <Link to={row.href} key={i} className="block py-4 border-b border-neutral-200 break-words">
+                <span className="text-sm text-neutral-600">{categories[row.kind]} · </span>
+                <strong>{row.title} ↗</strong><p className="text-sm">{row.summary}</p>
+              </Link>)}
+            </section>}
             {groups.map((g) => {
               if (g.items.length === 0) return null;
               return (

@@ -1,3 +1,4 @@
+import { useMyRegistrations } from '../dashboard/useMyActivity';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
@@ -91,15 +92,7 @@ export function ProfilePage() {
     isError: hackathonsError,
     error: hackathonsErrObj,
     refetch: refetchHackathons,
-  } = useQuery({
-    queryKey: ['profile', 'hackathon-registrations', user?.id],
-    queryFn: async () => {
-      const res = await hackathonsApi.getMyRegistrations();
-      return Array.isArray(res) ? res : [];
-    },
-    enabled: !!user,
-    staleTime: 60_000,
-  });
+  } = useMyRegistrations(!!user);
 
   const {
     data: receivedInvitations = [],
@@ -244,7 +237,7 @@ export function ProfilePage() {
 
   return (
     <div className="min-h-[70dvh] bg-neutral-50 pb-24 text-neutral-900 md:pb-12">
-      <section className="border-b border-neutral-200/80 bg-neutral-0 text-neutral-900">
+      <section className="og-band text-neutral-900">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 md:py-10">
           <div className="mb-3 text-xs font-medium text-brand-700">我的个人中心</div>
           <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
@@ -326,7 +319,7 @@ export function ProfilePage() {
               <button
                 type="submit"
                 disabled={profileBusy || !draftName.trim()}
-                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 text-xs font-semibold text-neutral-0 hover:bg-neutral-800 disabled:opacity-50"
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-brand-700 px-5 text-xs font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" /> {profileBusy ? '保存中…' : '保存修改'}
               </button>
@@ -386,6 +379,33 @@ export function ProfilePage() {
       </section>
 
       <div className="mx-auto max-w-6xl space-y-6 px-4 sm:px-6 lg:px-8 py-8">
+        {/* 常用功能 6 宫格（无空缺灰色补丁） */}
+        <section className="rounded-2xl border border-neutral-200/80 bg-neutral-0 overflow-hidden">
+          <div className="border-b border-neutral-200/70 px-5 py-4">
+            <h2 className="text-base font-semibold tracking-tight text-neutral-900">我的空间</h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4 sm:p-5 bg-neutral-0">
+            {personalLinks.map(({ to, label, description, icon: Icon }) => (
+              <Link
+                key={to}
+                to={to}
+                className="group flex items-start gap-3.5 rounded-xl border border-neutral-200/70 bg-neutral-50/70 p-4 transition-colors hover:bg-neutral-50 hover:border-neutral-300"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1 font-semibold text-sm text-neutral-900 group-hover:text-brand-700 transition-colors">
+                    {label}
+                    <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                  </span>
+                  <span className="mt-1 block text-xs leading-5 text-neutral-500">{description}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
         {/* 我的黑客松报名与详情 */}
         <MyHackathonsSection
           registrations={myRegistrations}
@@ -521,39 +541,12 @@ export function ProfilePage() {
                 <p className="mb-4 text-sm text-neutral-600">还没有报名课程</p>
                 <Link
                   to="/courses"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-neutral-900 px-4 text-xs font-semibold text-neutral-0 hover:bg-neutral-800 transition-colors"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-700 px-4 text-xs font-semibold text-ink-fg dark:text-neutral-950 hover:bg-brand-900 transition-colors"
                 >
                   浏览课程 <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
             )}
-          </div>
-        </section>
-
-        {/* 常用功能 6 宫格（无空缺灰色补丁） */}
-        <section className="rounded-2xl border border-neutral-200/80 bg-neutral-0 overflow-hidden">
-          <div className="border-b border-neutral-200/70 px-5 py-4">
-            <h2 className="text-base font-semibold tracking-tight text-neutral-900">我的空间</h2>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4 sm:p-5 bg-neutral-0">
-            {personalLinks.map(({ to, label, description, icon: Icon }) => (
-              <Link
-                key={to}
-                to={to}
-                className="group flex items-start gap-3.5 rounded-xl border border-neutral-200/70 bg-neutral-50/70 p-4 transition-colors hover:bg-neutral-50 hover:border-neutral-300"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                  <Icon className="h-5 w-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1 font-semibold text-sm text-neutral-900 group-hover:text-brand-700 transition-colors">
-                    {label}
-                    <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                  </span>
-                  <span className="mt-1 block text-xs leading-5 text-neutral-500">{description}</span>
-                </span>
-              </Link>
-            ))}
           </div>
         </section>
 

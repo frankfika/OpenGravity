@@ -422,7 +422,7 @@ export function WebAssistantDrawer() {
                   <EmptyState
                     icon={<MessageSquare className="w-6 h-6" />}
                     title="开始一个新对话"
-                    description="问我关于 SecondPlanet 的任何问题"
+                    description="想学什么，或想做个什么项目？"
                     action={
                       <Button
                         variant="primary"
@@ -443,7 +443,7 @@ export function WebAssistantDrawer() {
               ) : messages.length === 0 ? (
                 <div className="space-y-3">
                   <p className="text-xs text-neutral-600 font-medium">
-                    问我关于 SecondPlanet 的任何问题
+                    想学什么，或想做个什么项目？
                   </p>
                   <div className="grid grid-cols-1 gap-2">
                     {quickPrompts

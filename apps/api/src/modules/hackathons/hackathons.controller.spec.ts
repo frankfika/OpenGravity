@@ -260,3 +260,13 @@ describe('HackathonsController — 我的报名路由', () => {
     expect(guards).toContain(JwtAuthGuard);
   });
 });
+
+describe('后台作品和报名数据权限', () => {
+  it.each(['listSubmissions', 'exportSubmissions', 'exportRegistrations'] as const)(
+    '%s 要求登录并且角色为管理员', (name) => {
+      const handler = HackathonsController.prototype[name];
+      expect(Reflect.getMetadata('__guards__', handler)).toEqual([JwtAuthGuard, RolesGuard]);
+      expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual([UserRole.admin]);
+    },
+  );
+});

@@ -1,0 +1,124 @@
+/* Shared by catalog, account, admin, and detail pages. */
+.og-band {
+  border-bottom: 1px solid var(--neutral-200);
+}
+.og-band > div:first-child {
+  padding-block: clamp(24px, 3.2vw, 46px) 24px;
+}
+.og-title {
+  font-size: clamp(26px, 3vw, 38px);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.og-star::before {
+  content: '';
+  display: inline-block;
+  width: 0.62em;
+  height: 0.62em;
+  margin-right: 0.32em;
+  vertical-align: top;
+  background: var(--brand-700);
+  transform: rotate(-10deg);
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+.og-tile {
+  background: var(--neutral-0);
+  border: 1px solid var(--neutral-200);
+  border-radius: var(--radius-2xl);
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+.og-tile:is(:hover, :focus-within) {
+  border-color: var(--brand-300);
+  box-shadow: var(--shadow-md);
+}
+.og-auth {
+  background: radial-gradient(ellipse at 45% 50%, var(--brand-100), transparent 65%), var(--neutral-0);
+}
+.og-auth main {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.og-auth main::before,
+.og-auth main::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  width: 126%;
+  height: 60%;
+  z-index: -1;
+  border: 1px solid rgb(var(--brand-300-rgb) / 0.58);
+  border-radius: 50%;
+  transform: rotate(-12deg);
+}
+.og-auth main::after {
+  transform: rotate(14deg);
+}
+.og-dialog-title {
+  background: var(--gravity-wash);
+  border-bottom: 1px solid var(--neutral-200);
+  padding: 20px 24px;
+}
+.og-detail {
+  background: linear-gradient(var(--neutral-0), transparent 380px), var(--neutral-50);
+}
+.og-detail-panel {
+  border-radius: var(--radius-2xl);
+  padding: clamp(20px, 3vw, 36px);
+  background: var(--neutral-0);
+  border: 1px solid var(--neutral-200);
+}
+.og-toolstrip {
+  position: sticky;
+  top: var(--gravity-header);
+  z-index: 30;
+}
+.og-admin-nav {
+  max-height: calc(100dvh - var(--gravity-header) - 40px);
+  overflow: auto;
+  position: sticky;
+  top: calc(var(--gravity-header) + 20px);
+}
+.og-account-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .og-account-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .og-dialog-title {
+    padding: 14px 18px;
+  }
+  .og-band > div:first-child {
+    padding-block: 22px 16px;
+  }
+}
+.og-course-art {
+  mix-blend-mode: luminosity;
+  opacity: 0.94;
+}
+.og-course-cover {
+  background: linear-gradient(135deg, #b3a1fc, #936fea 45%, #97b3ff);
+}
+.dark .og-course-art {
+  mix-blend-mode: normal;
+}
+.og-band {
+  background:
+    radial-gradient(
+      ellipse 42% 120% at 90% -28%,
+      transparent 74%,
+      rgb(var(--brand-300-rgb) / 0.48) 74.35%,
+      transparent 74.7%
+    ),
+    var(--gravity-wash);
+}

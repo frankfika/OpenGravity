@@ -1,3 +1,5 @@
+import { HackathonAudienceController } from './hackathon-audience.controller';
+import { HackathonAudienceService } from './hackathon-audience.service';
 import { HackathonPageController } from './hackathon-page.controller';
 import { Module } from '@nestjs/common';
 import { HackathonsController } from './hackathons.controller';
@@ -9,8 +11,8 @@ import { CertificatesModule } from '../certificates/certificates.module';
 
 @Module({
   imports: [NotificationModule, UploadsModule, PointsModule, CertificatesModule],
-  controllers: [HackathonsController, HackathonPageController],
-  providers: [HackathonsService],
+  controllers: [HackathonsController, HackathonPageController, HackathonAudienceController],
+  providers: [HackathonsService, HackathonAudienceService],
   exports: [HackathonsService],
 })
 export class HackathonsModule {}

@@ -7,7 +7,7 @@
  *
  * 不走 JwtAuthGuard.
  */
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CmsConfigService } from './cms-config.service';
@@ -19,6 +19,12 @@ export class CmsConfigController {
 
   // P2-5: 公开端点 30 req/sec 放宽（前台 layout 启动会拉 3 个 endpoint × 多 tab）
   @Throttle({ short: { limit: 30, ttl: 1000 }, medium: { limit: 300, ttl: 60000 } })
+  @Get('discovery/:id')
+  @ApiOperation({ summary: '查看已发布的发现图文' })
+  article(@Param('id') id: string) {
+    return this.cmsConfigService.discoveryArticle(id);
+  }
+
   @Get('app-settings')
   @ApiOperation({ summary: '全局业务规则 key-value 配置' })
   listAppSettings(@Query('scope') scope?: string) {
@@ -33,7 +39,7 @@ export class CmsConfigController {
       ? keys.split(',').map((k) => k.trim()).filter(Boolean)
       : [];
     if (list.length === 0) {
-      return this.cmsConfigService.listSiteSettings();
+      return this.cmsConfigService.publicSiteSettings();
     }
     return this.cmsConfigService.getSiteSettingsByKeys(list);
   }

@@ -70,6 +70,7 @@ test('invitation survives login and reaches registration; sharing uses the curre
   await expect.poll(() => submitted).toEqual({
     answers: { project: '邀请归因回归' }, inviteToken: 'original-inviter-token',
   });
+  await page.getByRole('button', { name: '查看报名信息' }).click();
   await expect(page.getByRole('button', { name: '取消报名', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '分享 / 邀请', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '邀请链接', exact: true }))

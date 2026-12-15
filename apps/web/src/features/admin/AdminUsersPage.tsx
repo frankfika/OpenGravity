@@ -17,8 +17,8 @@
  *     3) 重置密码:由服务端生成一次性临时密码并吊销旧会话
  *     4) 停用/恢复账号:立即阻断访问并吊销会话，保留历史数据
  */
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Search,
   Eye,
@@ -32,10 +32,17 @@ import {
   RefreshCw,
   Mail,
   User as UserIcon,
+  AlertTriangle,
+  KeyRound,
+  Copy,
+  Check,
+  X,
+  Loader2,
 } from 'lucide-react';
 import api from '../../lib/api';
 import { useToast } from '../../components/auth/Toast';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { QueryErrorState } from '../../components/QueryErrorState';
 import { Drawer } from '../../components/ui/Drawer';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { I18nText } from '../../components/I18nText';
@@ -43,6 +50,7 @@ import { useLocaleDate } from '../../hooks/useLocaleDate';
 import { cn } from '../../lib/cn';
 import { useEnum, useI18n } from '../../lib/cms';
 import { auditLogsApi } from '../../lib/auditLogsApi';
+import { extractErrorMessage } from '../../lib/apiError';
 import {
   AdminButton,
   AdminField,
@@ -100,6 +108,8 @@ interface UserDetail extends UserSummary {
     amount?: number;
     delta?: number;
     reason: string;
+    refType?: string | null;
+    deletedAt?: string | null;
     createdAt: string;
   }>;
   _count: {
@@ -129,6 +139,31 @@ const ROLE_META: Record<string, { label: string; color: string; icon: typeof Shi
   },
 };
 
+const UUID_V4_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EXAMPLE_COURSE_UUID = '550e8400-e29b-41d4-a716-446655440000';
+
+function parseCourseIds(raw: string): { ids: string[]; invalidIds: string[] } {
+  const tokens = raw
+    .split(/[,，\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const ids: string[] = [];
+  const invalidIds: string[] = [];
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (UUID_V4_RE.test(token)) {
+      if (!seen.has(token)) {
+        seen.add(token);
+        ids.push(token);
+      }
+    } else {
+      invalidIds.push(token);
+    }
+  }
+  return { ids, invalidIds };
+}
+
 // Fallback: order_status 语义色(API 失败时),AdminUsersPage 在订单列里用
 const FALLBACK_STATUS_COLOR: Record<string, string> = {
   pending: 'bg-warning-100 text-warning-700',
@@ -139,6 +174,15 @@ const FALLBACK_STATUS_COLOR: Record<string, string> = {
   expired: 'bg-neutral-100 text-neutral-600',
 };
 
+interface UserListResponse {
+  data: UserSummary[];
+  total?: number;
+  page?: number;
+  limit?: number;
+}
+
+const PAGE_SIZE = 100;
+
 export function AdminUsersPage() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -146,20 +190,33 @@ export function AdminUsersPage() {
   const [search, setSearch] = useState('');
   const [accountStatus, setAccountStatus] = useState<'active' | 'disabled' | 'all'>('active');
   const [hackathonFilter, setHackathonFilter] = useState<'all' | 'participant' | 'nonParticipant'>('all');
+  const [page, setPage] = useState(1);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const trimmedSearch = search.trim();
+  const hasSearch = trimmedSearch.length > 0;
+  const hasNonDefaultFilters = accountStatus !== 'active' || hackathonFilter !== 'all';
+
   // 列表
-  const { data: users, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin-users', search, accountStatus, hackathonFilter],
+  const {
+    data: usersRes,
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ['admin-users', trimmedSearch, accountStatus, hackathonFilter, page],
     queryFn: async () => {
-      const { data } = await api.get<{ data: UserSummary[] }>(
+      const { data } = await api.get<UserListResponse>(
         '/api/v1/users',
         {
           params: {
-            search,
+            search: trimmedSearch,
             status: accountStatus,
-            limit: 100,
+            page,
+            limit: PAGE_SIZE,
             ...(hackathonFilter === 'participant'
               ? { hackathonParticipant: 'true' }
               : hackathonFilter === 'nonParticipant'
@@ -168,12 +225,32 @@ export function AdminUsersPage() {
           },
         },
       );
-      return data.data;
+      return data;
     },
+    placeholderData: keepPreviousData,
   });
 
+  const users = usersRes?.data ?? [];
+  const total = typeof usersRes?.total === 'number' ? usersRes.total : users.length;
+  const pageLimit =
+    typeof usersRes?.limit === 'number' && usersRes.limit > 0 ? usersRes.limit : PAGE_SIZE;
+  const totalPages = Math.max(1, Math.ceil(total / pageLimit));
+  // 翻页占位数据不能用于校正页码；删除/停用末页唯一项后自动回退到最后有效页
+  const outOfRange = !!usersRes && !isPlaceholderData && page > totalPages;
+  useEffect(() => {
+    if (outOfRange) setPage(totalPages);
+  }, [outOfRange, totalPages]);
+  const displayPage = typeof usersRes?.page === 'number' && usersRes.page > 0 ? usersRes.page : page;
+
   // 详情
-  const { data: detail, isLoading: detailLoading } = useQuery({
+  const {
+    data: detail,
+    isLoading: detailLoading,
+    isFetching: detailFetching,
+    isError: detailError,
+    error: detailErrorObj,
+    refetch: refetchDetail,
+  } = useQuery({
     queryKey: ['admin-user-detail', selectedUserId],
     queryFn: async () => {
       const { data } = await api.get<UserDetail>(`/api/v1/users/${selectedUserId}`);
@@ -182,87 +259,82 @@ export function AdminUsersPage() {
     enabled: !!selectedUserId,
   });
 
+  const selectedUserSummary = users?.find((u) => u.id === selectedUserId) ?? null;
+  const activeDetail = detail && detail.id === selectedUserId ? detail : null;
+
+  const handleSelectUser = (userId: string) => {
+    setConfirmDelete(false);
+    setSelectedUserId(userId);
+  };
+
+  const handleCloseDrawer = () => {
+    setConfirmDelete(false);
+    setSelectedUserId(null);
+  };
+
   // 改角色
   const roleMutation = useMutation({
-    mutationFn: (newRole: string) =>
-      api.patch(`/api/v1/users/${selectedUserId}`, { role: newRole }),
-    onSuccess: () => {
+    mutationFn: ({ userId, role }: { userId: string; role: string }) =>
+      api.patch(`/api/v1/users/${userId}`, { role }),
+    onSuccess: (_res, { userId }) => {
       showToast(t('admin.users.toast.role_updated', '角色已更新'), 'success');
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', userId] });
     },
-    onError: (err: any) => {
-      showToast(err?.response?.data?.message ?? t('admin.users.toast.update_failed', '更新失败'), 'error');
+    onError: (err: unknown) => {
+      showToast(extractErrorMessage(err, t('admin.users.toast.update_failed', '更新失败')), 'error');
     },
   });
 
-  // 授权课程
+  // 授权课程（错误与成功在抽屉内就地展示，不丢失输入）
   const grantMutation = useMutation({
-    mutationFn: (courseIds: string[]) =>
-      api.post(`/api/v1/users/${selectedUserId}/grant-course`, { courseIds }),
-    onSuccess: (res) => {
-      showToast(
-        t('admin.users.toast.grant_success', '已授权 {count} 门课程').replace('{count}', String(res.data.granted)),
-        'success',
-      );
-      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', selectedUserId] });
-      queryClient.invalidateQueries({ queryKey: ['admin-user-activity', selectedUserId] });
+    mutationFn: ({ userId, courseIds }: { userId: string; courseIds: string[] }) =>
+      api.post<{ granted: number }>(`/api/v1/users/${userId}/grant-course`, { courseIds }),
+    onSuccess: (_res, { userId }) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', userId] });
+      queryClient.invalidateQueries({ queryKey: ['admin-user-activity', userId] });
     },
-    onError: (err: any) => showToast(err?.response?.data?.message ?? t('admin.users.toast.grant_failed', '授权失败'), 'error'),
   });
 
   // 开通学位
   const grantDegreeMutation = useMutation({
-    mutationFn: (degreeIds: string[]) =>
-      api.post(`/api/v1/users/${selectedUserId}/grant-degree`, { degreeIds }),
-    onSuccess: (res) => {
-      showToast(
-        t('admin.users.toast.grant_degree_success', '已开通 {count} 个学位').replace('{count}', String(res.data.granted)),
-        'success',
-      );
-      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', selectedUserId] });
-      queryClient.invalidateQueries({ queryKey: ['admin-user-activity', selectedUserId] });
+    mutationFn: ({ userId, degreeIds }: { userId: string; degreeIds: string[] }) =>
+      api.post<{ granted: number }>(`/api/v1/users/${userId}/grant-degree`, { degreeIds }),
+    onSuccess: (_res, { userId }) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', userId] });
+      queryClient.invalidateQueries({ queryKey: ['admin-user-activity', userId] });
     },
-    onError: (err: any) =>
-      showToast(err?.response?.data?.message ?? t('admin.users.toast.grant_degree_failed', '开通学位失败'), 'error'),
-  });
-
-  // 重置密码
-  const resetPwdMutation = useMutation({
-    mutationFn: () =>
-      api.post<{ temporaryPassword: string }>(`/api/v1/users/${selectedUserId}/reset-password`),
-    onSuccess: ({ data }) => {
-      showToast(
-        t('admin.users.toast.temp_password', '临时密码:{password}(请复制告知用户,刷新页面后消失)').replace('{password}', data.temporaryPassword),
-        'success',
-        15000,
-      );
-      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', selectedUserId] });
-    },
-    onError: (err: any) => showToast(err?.response?.data?.message ?? t('admin.users.toast.reset_failed', '重置失败'), 'error'),
   });
 
   // 停用
   const disableMutation = useMutation({
-    mutationFn: () => api.delete(`/api/v1/users/${selectedUserId}`),
-    onSuccess: () => {
+    mutationFn: (userId: string) => api.delete(`/api/v1/users/${userId}`),
+    onSuccess: (_res, userId) => {
       showToast(t('admin.users.toast.disabled', '用户已停用，现有会话已失效'), 'success');
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       setConfirmDelete(false);
-      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', userId] });
     },
-    onError: (err: any) => showToast(err?.response?.data?.message ?? t('admin.users.toast.disable_failed', '停用失败'), 'error'),
+    onError: (err: unknown) =>
+      showToast(extractErrorMessage(err, t('admin.users.toast.disable_failed', '停用失败')), 'error'),
   });
 
   const restoreMutation = useMutation({
-    mutationFn: () => api.post(`/api/v1/users/${selectedUserId}/restore`),
-    onSuccess: () => {
+    mutationFn: (userId: string) => api.post(`/api/v1/users/${userId}/restore`),
+    onSuccess: (_res, userId) => {
       showToast(t('admin.users.toast.restored', '用户已恢复，可重新登录'), 'success');
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ['admin-user-detail', userId] });
     },
-    onError: (err: any) => showToast(err?.response?.data?.message ?? t('admin.users.toast.restore_failed', '恢复失败'), 'error'),
+    onError: (err: unknown) =>
+      showToast(extractErrorMessage(err, t('admin.users.toast.restore_failed', '恢复失败')), 'error'),
   });
+
+  const drawerTitle = activeDetail
+    ? `${activeDetail.name} (${activeDetail.email})`
+    : selectedUserSummary
+      ? `${selectedUserSummary.name} (${selectedUserSummary.email})`
+      : t('admin.users.detail_title', '用户详情');
 
   return (
     <div>
@@ -270,6 +342,11 @@ export function AdminUsersPage() {
       <AdminPageHeader
         eyebrow={<I18nText k="admin.users.eyebrow" default="Admin · Users" />}
         title={<I18nText k="admin.users.title" default="用户管理" />}
+        description={
+          usersRes && !isError
+            ? t('admin.users.total_summary', '共 {total} 位用户').replace('{total}', String(total))
+            : undefined
+        }
         actions={
           <div className="flex w-full sm:w-auto flex-wrap sm:flex-nowrap items-center gap-2">
             <label htmlFor="admin-user-status" className="sr-only">
@@ -279,7 +356,10 @@ export function AdminUsersPage() {
               id="admin-user-status"
               aria-label="账号状态"
               value={accountStatus}
-              onChange={(event) => setAccountStatus(event.target.value as typeof accountStatus)}
+              onChange={(event) => {
+                setAccountStatus(event.target.value as typeof accountStatus);
+                setPage(1);
+              }}
               className={cn(ADMIN_INPUT_CLASS, 'w-auto min-w-[112px]')}
             >
               <option value="active">正常</option>
@@ -293,7 +373,10 @@ export function AdminUsersPage() {
               id="admin-user-hackathon"
               aria-label="黑客松用户筛选"
               value={hackathonFilter}
-              onChange={(event) => setHackathonFilter(event.target.value as typeof hackathonFilter)}
+              onChange={(event) => {
+                setHackathonFilter(event.target.value as typeof hackathonFilter);
+                setPage(1);
+              }}
               className={cn(ADMIN_INPUT_CLASS, 'w-auto min-w-[132px]')}
             >
               <option value="all">黑客松：全部</option>
@@ -308,7 +391,10 @@ export function AdminUsersPage() {
                 type="text"
                 placeholder={t('admin.users.search_placeholder', '搜索邮箱 / 昵称...')}
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 className={cn(ADMIN_INPUT_CLASS, 'pl-10')}
               />
             </div>
@@ -335,13 +421,13 @@ export function AdminUsersPage() {
           <div className="md:col-span-2">角色</div>
           <div className="md:col-span-1 text-right">操作</div>
         </div>
-        {isLoading ? (
+        {isLoading || outOfRange || (isPlaceholderData && users.length === 0) ? (
           <div className="p-5 space-y-2">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} variant="text" className="h-12 w-full" />
             ))}
           </div>
-        ) : users && users.length > 0 ? (
+        ) : users.length > 0 ? (
           users.map((user, i) => {
             const roleMeta = ROLE_META[user.role] ?? ROLE_META.student;
             const RoleIcon = roleMeta.icon;
@@ -356,7 +442,7 @@ export function AdminUsersPage() {
                 )}
               >
                 <div className="col-span-12 md:col-span-1 text-xs font-medium text-neutral-500 tabular-nums">
-                  {String(i + 1).padStart(2, '0')}
+                  {String((displayPage - 1) * pageLimit + i + 1).padStart(2, '0')}
                 </div>
                 <div className="col-span-12 md:col-span-4 flex items-center gap-3 min-w-0">
                   <div className="w-8 h-8 rounded-full bg-brand-700 text-ink-fg text-xs font-semibold flex items-center justify-center shrink-0">
@@ -395,7 +481,7 @@ export function AdminUsersPage() {
                 <div className="col-span-12 md:col-span-1 text-right">
                   <button
                     type="button"
-                    onClick={() => setSelectedUserId(user.id)}
+                    onClick={() => handleSelectUser(user.id)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-0 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900 hover:border-neutral-300 transition-colors"
                   >
                     <Eye className="w-3.5 h-3.5" /> <I18nText k="admin.users.action.detail" default="详情" />
@@ -406,39 +492,147 @@ export function AdminUsersPage() {
           })
         ) : (
           <div className="p-16 text-center text-sm text-neutral-500">
-            <I18nText k="admin.users.empty" default="未找到用户" />
+            {hasSearch ? (
+              <div className="space-y-3">
+                <p>
+                  {t('admin.users.search_empty', '未找到与「{query}」匹配的用户').replace(
+                    '{query}',
+                    trimmedSearch,
+                  )}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setSearch('');
+                      setPage(1);
+                    }}
+                  >
+                    {t('admin.users.clear_search', '清空搜索')}
+                  </AdminButton>
+                  {hasNonDefaultFilters && (
+                    <AdminButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setSearch('');
+                        setAccountStatus('active');
+                        setHackathonFilter('all');
+                        setPage(1);
+                      }}
+                    >
+                      {t('admin.users.reset_filters', '重置筛选')}
+                    </AdminButton>
+                  )}
+                </div>
+              </div>
+            ) : hasNonDefaultFilters ? (
+              <div className="space-y-3">
+                <p>{t('admin.users.filter_empty', '当前筛选条件下暂无用户')}</p>
+                <AdminButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setAccountStatus('active');
+                    setHackathonFilter('all');
+                    setPage(1);
+                  }}
+                >
+                  {t('admin.users.clear_filters', '清空筛选')}
+                </AdminButton>
+              </div>
+            ) : (
+              <I18nText k="admin.users.empty_initial" default="暂无用户" />
+            )}
           </div>
         )}
       </div>
 
+      {/* 分页 */}
+      {usersRes && total > 0 && !outOfRange && !isError && (
+        <nav
+          aria-label={t('admin.users.pagination', '用户列表分页')}
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div className="text-neutral-500 tabular-nums">
+            共 <span className="font-semibold text-neutral-900">{total}</span> 条 · 第{' '}
+            <span className="font-semibold text-neutral-900">{page}</span> / {totalPages} 页
+            {isFetching && <Loader2 className="w-3 h-3 inline ml-2 animate-spin" aria-hidden="true" />}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              className="rounded-full border border-neutral-200 bg-neutral-0 px-4 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              上一页
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages}
+              className="rounded-full border border-neutral-200 bg-neutral-0 px-4 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              下一页
+            </button>
+          </div>
+        </nav>
+      )}
+
       {/* 详情 Drawer */}
       <Drawer
         open={!!selectedUserId}
-        onClose={() => setSelectedUserId(null)}
-        title={detail ? `${detail.name} (${detail.email})` : t('admin.users.detail_title', '用户详情')}
+        onClose={handleCloseDrawer}
+        title={drawerTitle}
         width={520}
       >
-        {detailLoading ? (
-          <div className="p-6 space-y-4">
+        {detailLoading || (detailFetching && !activeDetail) ? (
+          <div className="p-6 space-y-4" aria-busy="true" aria-label="正在加载用户详情">
             <Skeleton variant="text" className="h-6 w-1/2" />
             <Skeleton variant="rectangle" className="h-32 w-full" />
             <Skeleton variant="rectangle" className="h-24 w-full" />
           </div>
-        ) : detail ? (
+        ) : detailError ? (
+          <div className="p-6">
+            <QueryErrorState
+              error={detailErrorObj}
+              onRetry={() => {
+                void refetchDetail();
+              }}
+              title={t('admin.users.detail_load_failed', '加载用户详情失败')}
+            />
+          </div>
+        ) : activeDetail ? (
           <UserDetailContent
-            detail={detail}
-            showToast={showToast}
-            onChangeRole={(r) => roleMutation.mutate(r)}
-            onGrantCourses={(ids) => grantMutation.mutate(ids)}
-            onGrantDegrees={(ids) => grantDegreeMutation.mutate(ids)}
-            onResetPassword={() => resetPwdMutation.mutate()}
+            key={activeDetail.id}
+            detail={activeDetail}
+            onChangeRole={(role) => roleMutation.mutate({ userId: activeDetail.id, role })}
+            onGrantCourses={(courseIds) =>
+              grantMutation.mutateAsync({ userId: activeDetail.id, courseIds }).then((res) => res.data)
+            }
+            onGrantDegrees={(degreeIds) =>
+              grantDegreeMutation.mutateAsync({ userId: activeDetail.id, degreeIds }).then((res) => res.data)
+            }
+            onResetPassword={async () => {
+              const targetId = activeDetail.id;
+              const { data } = await api.post<{ temporaryPassword: string }>(
+                `/api/v1/users/${targetId}/reset-password`,
+              );
+              queryClient.invalidateQueries({ queryKey: ['admin-user-detail', targetId] });
+              queryClient.invalidateQueries({ queryKey: ['admin-user-activity', targetId] });
+              return data;
+            }}
             onDisable={() => setConfirmDelete(true)}
-            onRestore={() => restoreMutation.mutate()}
+            onRestore={() => restoreMutation.mutate(activeDetail.id)}
             isUpdating={
               roleMutation.isPending ||
               grantMutation.isPending ||
               grantDegreeMutation.isPending ||
-              resetPwdMutation.isPending ||
               disableMutation.isPending ||
               restoreMutation.isPending
             }
@@ -447,10 +641,11 @@ export function AdminUsersPage() {
       </Drawer>
 
       <ConfirmDialog
-        open={confirmDelete}
+        open={confirmDelete && Boolean(selectedUserId)}
         onClose={() => setConfirmDelete(false)}
         onConfirm={async () => {
-          await disableMutation.mutateAsync();
+          if (!selectedUserId) return;
+          await disableMutation.mutateAsync(selectedUserId);
         }}
         title={t('admin.users.disable_confirm.title', '确认停用该用户?')}
         description={t('admin.users.delete_confirm.desc', '账号将被停用并立即吊销登录会话；历史报名、订单、证书和审计记录会保留。')}
@@ -466,7 +661,6 @@ export function AdminUsersPage() {
 // =============================================================
 function UserDetailContent({
   detail,
-  showToast,
   onChangeRole,
   onGrantCourses,
   onGrantDegrees,
@@ -476,19 +670,60 @@ function UserDetailContent({
   isUpdating,
 }: {
   detail: UserDetail;
-  showToast: (msg: string, variant?: 'success' | 'error' | 'info' | 'warning', durationMs?: number) => void;
   onChangeRole: (r: string) => void;
-  onGrantCourses: (ids: string[]) => void;
-  onGrantDegrees: (ids: string[]) => void;
-  onResetPassword: () => void;
+  onGrantCourses: (ids: string[]) => Promise<{ granted: number }>;
+  onGrantDegrees: (ids: string[]) => Promise<{ granted: number }>;
+  onResetPassword: () => Promise<{ temporaryPassword: string }>;
   onDisable: () => void;
   onRestore: () => void;
   isUpdating: boolean;
 }) {
   const [courseInput, setCourseInput] = useState('');
   const [showGrant, setShowGrant] = useState(false);
+  const [grantPending, setGrantPending] = useState(false);
+  const [grantError, setGrantError] = useState<string | null>(null);
+  const [grantSuccess, setGrantSuccess] = useState<string | null>(null);
+
   const [showGrantDegree, setShowGrantDegree] = useState(false);
   const [selectedDegreeId, setSelectedDegreeId] = useState('');
+  const [grantDegreePending, setGrantDegreePending] = useState(false);
+  const [grantDegreeError, setGrantDegreeError] = useState<string | null>(null);
+  const [grantDegreeSuccess, setGrantDegreeSuccess] = useState<string | null>(null);
+
+  // 重置密码：抽屉内确认与一次性交接（仅保存在瞬时组件状态，关闭或切换用户即清除）
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetPending, setResetPending] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [tempPassword, setTempPassword] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  const mountedRef = useRef(true);
+  const resetLockRef = useRef(false);
+  const grantLockRef = useRef(false);
+  const grantDegreeLockRef = useRef(false);
+  const resetTriggerRef = useRef<HTMLSpanElement>(null);
+  const resetConfirmRef = useRef<HTMLDivElement>(null);
+  const handoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (showResetConfirm) {
+      resetConfirmRef.current?.focus();
+    }
+  }, [showResetConfirm]);
+
+  useEffect(() => {
+    if (tempPassword) {
+      handoverRef.current?.focus();
+    }
+  }, [tempPassword]);
+
   const { getColor: getOrderStatusColor } = useEnum('order_status');
   const { t } = useI18n();
   const { formatDate, formatDateTime, formatNumber } = useLocaleDate();
@@ -511,9 +746,150 @@ function UserDetailContent({
   const roleMeta = ROLE_META[detail.role] ?? ROLE_META.student;
   const RoleIcon = roleMeta.icon;
   const isDisabled = Boolean(detail.deletedAt);
+  const isBusy = isUpdating || resetPending || grantPending || grantDegreePending;
   // 优先 API colorClass, fallback 走原硬编码
   const orderStatusClass = (s: string) =>
     getOrderStatusColor(s) || FALLBACK_STATUS_COLOR[s] || FALLBACK_STATUS_COLOR.pending;
+
+  const focusResetTrigger = () => {
+    const btn = resetTriggerRef.current?.querySelector('button');
+    btn?.focus();
+  };
+
+  const handleOpenResetConfirm = () => {
+    if (isDisabled || isBusy) return;
+    setTempPassword(null);
+    setCopyStatus('idle');
+    setResetError(null);
+    setShowResetConfirm(true);
+  };
+
+  const handleCancelReset = () => {
+    if (resetPending) return;
+    setShowResetConfirm(false);
+    setResetError(null);
+    focusResetTrigger();
+  };
+
+  const handleConfirmReset = async () => {
+    if (resetLockRef.current || resetPending || isDisabled) return;
+    resetLockRef.current = true;
+    setResetPending(true);
+    setResetError(null);
+    try {
+      const result = await onResetPassword();
+      if (!mountedRef.current) return;
+      if (!result?.temporaryPassword) {
+        setResetError(t('admin.users.reset.empty_result', '未收到临时密码，请重试'));
+        return;
+      }
+      setShowResetConfirm(false);
+      setTempPassword(result.temporaryPassword);
+      setCopyStatus('idle');
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setResetError(
+        extractErrorMessage(err, t('admin.users.toast.reset_failed', '重置密码失败，请稍后重试')),
+      );
+    } finally {
+      resetLockRef.current = false;
+      if (mountedRef.current) {
+        setResetPending(false);
+      }
+    }
+  };
+
+  const handleCopyTempPassword = async () => {
+    if (!tempPassword) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(tempPassword);
+        if (mountedRef.current) setCopyStatus('copied');
+        return;
+      }
+      setCopyStatus('failed');
+    } catch {
+      if (mountedRef.current) setCopyStatus('failed');
+    }
+  };
+
+  const handleDismissHandover = () => {
+    setTempPassword(null);
+    setCopyStatus('idle');
+    focusResetTrigger();
+  };
+
+  const handleGrantCoursesSubmit = async () => {
+    if (grantLockRef.current || grantPending || isDisabled) return;
+    setGrantError(null);
+    setGrantSuccess(null);
+    const { ids, invalidIds } = parseCourseIds(courseInput);
+    if (ids.length === 0 && invalidIds.length === 0) {
+      setGrantError(t('admin.users.grant.empty_course_ids', '请输入至少一个课程 UUID'));
+      return;
+    }
+    if (invalidIds.length > 0) {
+      setGrantError(
+        t('admin.users.grant.invalid_course_uuids', '课程 ID 须为有效的 UUID v4 格式，请检查：{ids}').replace(
+          '{ids}',
+          invalidIds.join(', '),
+        ),
+      );
+      return;
+    }
+    grantLockRef.current = true;
+    setGrantPending(true);
+    try {
+      const res = await onGrantCourses(ids);
+      if (!mountedRef.current) return;
+      setCourseInput('');
+      setShowGrant(false);
+      setGrantSuccess(
+        t('admin.users.toast.grant_success', '已授权 {count} 门课程').replace('{count}', String(res.granted)),
+      );
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setGrantError(
+        extractErrorMessage(err, t('admin.users.toast.grant_failed', '授权失败，请检查课程 ID 后重试')),
+      );
+    } finally {
+      grantLockRef.current = false;
+      if (mountedRef.current) {
+        setGrantPending(false);
+      }
+    }
+  };
+
+  const handleGrantDegreeSubmit = async () => {
+    if (grantDegreeLockRef.current || grantDegreePending || isDisabled) return;
+    setGrantDegreeError(null);
+    setGrantDegreeSuccess(null);
+    if (!selectedDegreeId) {
+      setGrantDegreeError(t('admin.users.toast.empty_degree_id', '请选择要开通的学位'));
+      return;
+    }
+    grantDegreeLockRef.current = true;
+    setGrantDegreePending(true);
+    try {
+      const res = await onGrantDegrees([selectedDegreeId]);
+      if (!mountedRef.current) return;
+      setSelectedDegreeId('');
+      setShowGrantDegree(false);
+      setGrantDegreeSuccess(
+        t('admin.users.toast.grant_degree_success', '已开通 {count} 个学位').replace('{count}', String(res.granted)),
+      );
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setGrantDegreeError(
+        extractErrorMessage(err, t('admin.users.toast.grant_degree_failed', '开通学位失败，请稍后重试')),
+      );
+    } finally {
+      grantDegreeLockRef.current = false;
+      if (mountedRef.current) {
+        setGrantDegreePending(false);
+      }
+    }
+  };
 
   return (
     <div className="divide-y divide-neutral-200/70">
@@ -579,7 +955,7 @@ function UserDetailContent({
           <select
             value={detail.role}
             onChange={(e) => onChangeRole(e.target.value)}
-            disabled={isUpdating || isDisabled}
+            disabled={isBusy || isDisabled}
             aria-label={t('admin.users.field.change_role', '修改角色')}
             className={cn(ADMIN_INPUT_CLASS, 'w-auto py-1.5 text-xs')}
           >
@@ -587,24 +963,151 @@ function UserDetailContent({
             <option value="instructor">instructor</option>
             <option value="admin">admin</option>
           </select>
-          <AdminButton
-            size="sm"
-            variant="secondary"
-            disabled={isUpdating || isDisabled}
-            onClick={onResetPassword}
-          >
-            <I18nText k="admin.users.action.reset_password" default="重置密码" />
-          </AdminButton>
+          <span ref={resetTriggerRef} className="inline-flex">
+            <AdminButton
+              size="sm"
+              variant="secondary"
+              disabled={isBusy || isDisabled}
+              onClick={handleOpenResetConfirm}
+            >
+              <I18nText k="admin.users.action.reset_password" default="重置密码" />
+            </AdminButton>
+          </span>
           {isDisabled ? (
-            <AdminButton size="sm" variant="primary" disabled={isUpdating} onClick={onRestore}>
+            <AdminButton size="sm" variant="primary" disabled={isBusy} onClick={onRestore}>
               恢复账号
             </AdminButton>
           ) : (
-            <AdminButton size="sm" variant="danger" disabled={isUpdating} onClick={onDisable}>
+            <AdminButton size="sm" variant="danger" disabled={isBusy} onClick={onDisable}>
               停用账号
             </AdminButton>
           )}
         </div>
+        {showResetConfirm && (
+          <div
+            ref={resetConfirmRef}
+            tabIndex={-1}
+            role="region"
+            aria-label={t('admin.users.reset.confirm_region', '确认重置密码')}
+            className="mt-3 rounded-2xl border border-warning-500/40 bg-warning-100/70 p-4 space-y-3 focus:outline-none focus:ring-2 focus:ring-warning-500/40"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+                <p className="font-semibold text-neutral-900">确认重置该账号密码？</p>
+                <p className="text-neutral-700 break-all">
+                  目标账号：<span className="font-semibold text-neutral-900">{detail.name}</span>（
+                  <span className="font-mono">{detail.email}</span>）
+                </p>
+                <ul className="list-disc pl-4 space-y-0.5 text-neutral-700">
+                  <li>将生成新的一次性临时密码，原密码立即失效。</li>
+                  <li>现有登录会话将被立即吊销，账号需在下次登录时修改密码。</li>
+                </ul>
+              </div>
+            </div>
+            {resetError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-danger-500/30 bg-danger-100 px-3 py-2 text-xs font-medium text-danger-700 break-words"
+              >
+                {resetError}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <AdminButton
+                size="sm"
+                variant="secondary"
+                disabled={resetPending}
+                onClick={handleCancelReset}
+              >
+                <I18nText k="common.cancel" default="取消" />
+              </AdminButton>
+              <AdminButton
+                size="sm"
+                variant="danger"
+                disabled={resetPending || isUpdating || isDisabled}
+                onClick={() => void handleConfirmReset()}
+              >
+                {resetPending
+                  ? t('admin.users.action.resetting_password', '重置中…')
+                  : t('admin.users.action.confirm_reset_password', '确认重置')}
+              </AdminButton>
+            </div>
+          </div>
+        )}
+        {tempPassword && (
+          <div
+            ref={handoverRef}
+            tabIndex={-1}
+            role="region"
+            aria-label={t('admin.users.reset.handover_region', '一次性临时密码交接')}
+            className="mt-3 rounded-2xl border border-success-500/40 bg-success-100/70 p-4 space-y-3 focus:outline-none focus:ring-2 focus:ring-success-500/40"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2 min-w-0">
+                <KeyRound className="w-4 h-4 text-success-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="min-w-0 text-xs space-y-1">
+                  <p className="font-semibold text-neutral-900">临时密码已生成（仅展示一次）</p>
+                  <p className="text-neutral-700 break-all">
+                    请通过安全渠道交付给 <span className="font-semibold text-neutral-900">{detail.name}</span>（
+                    <span className="font-mono">{detail.email}</span>）。关闭本提示、切换用户或关闭抽屉后将立即清除，不会保留。
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleDismissHandover}
+                aria-label="关闭并清除临时密码"
+                className="p-1 rounded-full text-neutral-600 hover:bg-neutral-0/60 hover:text-neutral-900 transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={tempPassword}
+                aria-label="一次性临时密码"
+                onFocus={(e) => e.currentTarget.select()}
+                className="flex-1 min-w-0 rounded-xl border border-neutral-200 bg-neutral-0 px-3 py-2 font-mono text-xs font-semibold text-neutral-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+              />
+              <AdminButton
+                size="sm"
+                variant="primary"
+                onClick={() => void handleCopyTempPassword()}
+              >
+                {copyStatus === 'copied' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    已复制
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    复制临时密码
+                  </>
+                )}
+              </AdminButton>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span role="status" aria-live="polite" className="text-neutral-700">
+                {copyStatus === 'copied'
+                  ? '已复制到剪贴板，交接完成后请及时关闭。'
+                  : copyStatus === 'failed'
+                    ? '无法自动复制，请选中上方临时密码手动复制。'
+                    : '该账号下次登录将被要求重新设置密码。'}
+              </span>
+              <AdminButton
+                size="sm"
+                variant="secondary"
+                onClick={handleDismissHandover}
+              >
+                我已交接，清除提示
+              </AdminButton>
+            </div>
+          </div>
+        )}
         <p className="text-xs text-neutral-500 mt-2.5 leading-relaxed">
           停用后所有访问令牌与刷新会话立即失效；恢复不会删除或重建历史业务数据。
         </p>
@@ -754,16 +1257,36 @@ function UserDetailContent({
           <ul className="space-y-1.5 mt-3 text-xs">
             {detail.pointTransactions.slice(0, 10).map((p) => {
               const amount = p.amount ?? p.delta ?? 0;
+              const isRevoked = Boolean(p.deletedAt);
               return (
                 <li
                   key={p.id}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-neutral-50/80 border border-neutral-200/60 py-2 px-3"
+                  className={cn(
+                    'flex items-center justify-between gap-2 rounded-xl border border-neutral-200/60 py-2 px-3',
+                    isRevoked ? 'bg-neutral-50/70 text-neutral-500' : 'bg-neutral-50/80',
+                  )}
                 >
-                  <span className="truncate text-neutral-700">{p.reason}</span>
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span className={cn('truncate', isRevoked ? 'text-neutral-500' : 'text-neutral-700')}>
+                      {p.reason}
+                    </span>
+                    {isRevoked && (
+                      <span
+                        className="inline-flex items-center rounded-full bg-neutral-200 text-neutral-600 px-2 py-0.5 text-[11px] font-semibold shrink-0"
+                        title={p.deletedAt ? `已回收 · ${formatDateTime(p.deletedAt)}` : '已回收'}
+                      >
+                        已回收
+                      </span>
+                    )}
+                  </div>
                   <span
                     className={cn(
-                      'font-semibold tabular-nums',
-                      amount >= 0 ? 'text-success-700' : 'text-danger-700',
+                      'font-semibold tabular-nums shrink-0',
+                      isRevoked
+                        ? 'text-neutral-500 line-through'
+                        : amount >= 0
+                          ? 'text-success-700'
+                          : 'text-danger-700',
                     )}
                   >
                     {amount >= 0 ? '+' : ''}
@@ -784,8 +1307,12 @@ function UserDetailContent({
             <AdminButton
               size="sm"
               variant="secondary"
-              disabled={isUpdating || isDisabled}
-              onClick={() => setShowGrant(true)}
+              disabled={isBusy || isDisabled}
+              onClick={() => {
+                setGrantError(null);
+                setGrantSuccess(null);
+                setShowGrant(true);
+              }}
             >
               <I18nText k="admin.users.action.grant_new" default="授权新课程" />
             </AdminButton>
@@ -794,48 +1321,75 @@ function UserDetailContent({
             <AdminButton
               size="sm"
               variant="secondary"
-              disabled={isUpdating || isDisabled}
-              onClick={() => setShowGrantDegree(true)}
+              disabled={isBusy || isDisabled}
+              onClick={() => {
+                setGrantDegreeError(null);
+                setGrantDegreeSuccess(null);
+                setShowGrantDegree(true);
+              }}
             >
               <I18nText k="admin.users.action.grant_degree" default="开通学位" />
             </AdminButton>
           )}
         </div>
+        {grantSuccess && (
+          <div
+            role="status"
+            className="rounded-xl border border-success-500/30 bg-success-100 px-3 py-2 text-xs font-medium text-success-700"
+          >
+            {grantSuccess}
+          </div>
+        )}
+        {grantDegreeSuccess && (
+          <div
+            role="status"
+            className="rounded-xl border border-success-500/30 bg-success-100 px-3 py-2 text-xs font-medium text-success-700"
+          >
+            {grantDegreeSuccess}
+          </div>
+        )}
         {showGrant && (
           <div className="space-y-3 rounded-xl border border-neutral-200/80 bg-neutral-50/60 p-3.5">
             <AdminField
-              label={t('admin.users.field.course_ids', '课程 ID(逗号分隔)')}
+              label={t('admin.users.field.course_ids', '课程 ID（UUID，逗号分隔）')}
               value={courseInput}
-              onChange={setCourseInput}
-              placeholder={t('admin.users.placeholder.course_ids', '例如:abc123, def456')}
+              onChange={(value) => {
+                setCourseInput(value);
+                if (grantError) setGrantError(null);
+              }}
+              disabled={grantPending || isUpdating || isDisabled}
+              placeholder={t('admin.users.placeholder.course_ids', `例如：${EXAMPLE_COURSE_UUID}`)}
             />
+            <p className="text-[11px] text-neutral-500">
+              支持多个课程 UUID，使用英文逗号、中文逗号或换行分隔。
+            </p>
+            {grantError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-danger-500/30 bg-danger-100 px-3 py-2 text-xs font-medium text-danger-700 break-words"
+              >
+                {grantError}
+              </div>
+            )}
             <div className="flex gap-2">
               <AdminButton
                 size="sm"
                 variant="primary"
-                disabled={isUpdating || isDisabled}
-                onClick={() => {
-                  const ids = courseInput
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean);
-                  if (ids.length === 0) {
-                    showToast(t('admin.users.toast.empty_course_ids', '请输入至少一个课程 ID'), 'warning');
-                    return;
-                  }
-                  onGrantCourses(ids);
-                  setCourseInput('');
-                  setShowGrant(false);
-                }}
+                disabled={grantPending || isUpdating || isDisabled}
+                onClick={() => void handleGrantCoursesSubmit()}
               >
-                <I18nText k="admin.users.action.confirm_grant" default="确认授权" />
+                {grantPending
+                  ? t('admin.users.action.granting', '授权中…')
+                  : <I18nText k="admin.users.action.confirm_grant" default="确认授权" />}
               </AdminButton>
               <AdminButton
                 size="sm"
                 variant="secondary"
+                disabled={grantPending}
                 onClick={() => {
                   setShowGrant(false);
                   setCourseInput('');
+                  setGrantError(null);
                 }}
               >
                 <I18nText k="common.cancel" default="取消" />
@@ -866,8 +1420,11 @@ function UserDetailContent({
                   id="admin-grant-degree-select"
                   aria-label="选择已发布学位"
                   value={selectedDegreeId}
-                  onChange={(e) => setSelectedDegreeId(e.target.value)}
-                  disabled={isUpdating || isDisabled}
+                  onChange={(e) => {
+                    setSelectedDegreeId(e.target.value);
+                    if (grantDegreeError) setGrantDegreeError(null);
+                  }}
+                  disabled={grantDegreePending || isUpdating || isDisabled}
                   className={ADMIN_INPUT_CLASS}
                 >
                   <option value="">请选择学位…</option>
@@ -879,29 +1436,33 @@ function UserDetailContent({
                 </select>
               )}
             </div>
+            {grantDegreeError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-danger-500/30 bg-danger-100 px-3 py-2 text-xs font-medium text-danger-700 break-words"
+              >
+                {grantDegreeError}
+              </div>
+            )}
             <div className="flex gap-2">
               <AdminButton
                 size="sm"
                 variant="primary"
-                disabled={isUpdating || isDisabled || !selectedDegreeId}
-                onClick={() => {
-                  if (!selectedDegreeId) {
-                    showToast(t('admin.users.toast.empty_degree_id', '请选择要开通的学位'), 'warning');
-                    return;
-                  }
-                  onGrantDegrees([selectedDegreeId]);
-                  setSelectedDegreeId('');
-                  setShowGrantDegree(false);
-                }}
+                disabled={grantDegreePending || isUpdating || isDisabled || !selectedDegreeId}
+                onClick={() => void handleGrantDegreeSubmit()}
               >
-                <I18nText k="admin.users.action.confirm_grant_degree" default="确认开通" />
+                {grantDegreePending
+                  ? t('admin.users.action.granting_degree', '开通中…')
+                  : <I18nText k="admin.users.action.confirm_grant_degree" default="确认开通" />}
               </AdminButton>
               <AdminButton
                 size="sm"
                 variant="secondary"
+                disabled={grantDegreePending}
                 onClick={() => {
                   setShowGrantDegree(false);
                   setSelectedDegreeId('');
+                  setGrantDegreeError(null);
                 }}
               >
                 <I18nText k="common.cancel" default="取消" />

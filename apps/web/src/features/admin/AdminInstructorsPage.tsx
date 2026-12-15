@@ -1,7 +1,12 @@
+import { MarkdownEditor } from '../../components/MarkdownEditor';
 /**
  * AdminInstructorsPage — 讲师管理 (admin)
  *
  * 2026-08-04 新建: 之前 admin 后台缺讲师管理, 讲师是孤儿数据, 只能 SQL 操作。
+ *
+ * 2026-12-13 #53: 编辑提交区分「未改动」与「主动清空」——
+ *   未改动字段省略 (后端保持原值), 清空的字符串送 null, 专长变化时整组提交 (含 [])。
+ *   之前把空串/空数组统一转 undefined, 清空公司/专长后 PATCH 实际丢字段, 旧资料复原。
  *
  * 三大块:
  *   1. 讲师列表 — 头像 / 名字 / 头衔 / 状态 (草稿/已发布) / 关联课程数
@@ -12,8 +17,8 @@
  *   - instructorsApi.admin* (lib/instructorsApi.ts)
  *   - useApiMutation / ConfirmDialog / Toast (admin 通用)
  */
-import { useState, useId } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState, useId } from 'react';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
   Edit2,
@@ -26,6 +31,7 @@ import {
   Save,
   X,
   AlertCircle,
+  Loader2,
 } from 'lucide-react';
 import { useToast } from '../../components/auth/Toast';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -35,6 +41,7 @@ import {
   type InstructorSummary,
   type InstructorExpertiseOption,
   type CreateInstructorRequest,
+  type UpdateInstructorRequest,
 } from '../../lib/instructorsApi';
 import { AdminPageHeader, AdminButton, ADMIN_INPUT_CLASS } from './components/AdminForm';
 import { cn } from '../../lib/cn';
@@ -81,6 +88,66 @@ const emptyForm: InstructorForm = {
   expertiseIds: [],
 };
 
+/**
+ * PATCH 语义 (#53): undefined = 未改动 (后端保持原值), null = 主动清空。
+ * 后端 @IsOptional() 放行 null, @SafeUrl 拒绝空串, 故清空字符串字段必须送 null;
+ * expertiseIds 只要出现即整组覆盖, 取消全部专长送 []。
+ */
+type AdminInstructorUpdatePayload = {
+  [K in keyof UpdateInstructorRequest]?: UpdateInstructorRequest[K] | null;
+};
+
+const OPTIONAL_STRING_KEYS = [
+  'nameEn',
+  'title',
+  'titleEn',
+  'headline',
+  'headlineEn',
+  'bio',
+  'bioEn',
+  'avatarUrl',
+  'company',
+  'linkedinUrl',
+  'githubUrl',
+  'twitterUrl',
+  'websiteUrl',
+] as const;
+
+/** 编辑态 payload: 与打开表单时的快照 diff, 未改动省略, 清空送 null, 专长整组提交 */
+function buildUpdatePayload(
+  current: InstructorForm,
+  initial: InstructorForm,
+): AdminInstructorUpdatePayload {
+  const payload: AdminInstructorUpdatePayload = {
+    name: current.name.trim(),
+    published: current.published,
+  };
+
+  for (const key of OPTIONAL_STRING_KEYS) {
+    const value = current[key].trim();
+    if (value === initial[key].trim()) continue;
+    payload[key] = value === '' ? null : value;
+  }
+
+  // slug 不可置空: 留空视为未改动, 后端沿用原 slug
+  const slug = current.slug.trim();
+  if (slug && slug !== initial.slug.trim()) payload.slug = slug;
+
+  const years = current.yearsOfExperience.trim();
+  if (years !== initial.yearsOfExperience.trim()) {
+    payload.yearsOfExperience = years === '' ? null : Number(years);
+  }
+
+  const expertiseUnchanged =
+    current.expertiseIds.length === initial.expertiseIds.length &&
+    current.expertiseIds.every((id) => initial.expertiseIds.includes(id));
+  if (!expertiseUnchanged) payload.expertiseIds = current.expertiseIds;
+
+  return payload;
+}
+
+const PAGE_SIZE = 100;
+
 export function AdminInstructorsPage() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -88,16 +155,46 @@ export function AdminInstructorsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<InstructorForm>(emptyForm);
+  // 打开编辑表单时的快照, 提交时 diff 出「主动清空」(#53)
+  const [initialForm, setInitialForm] = useState<InstructorForm>(emptyForm);
   const [pendingDelete, setPendingDelete] = useState<InstructorSummary | null>(null);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   // P2-3 a11y: 搜索框的可访问名(sr-only label, 不改视觉)
   const searchId = useId();
 
+  const trimmedSearch = search.trim();
+  const hasSearch = trimmedSearch.length > 0;
+
   // 讲师列表
   const listQuery = useQuery({
-    queryKey: ['admin-instructors', { search }],
-    queryFn: () => instructorsApi.adminList({ search: search || undefined, limit: 100 }),
+    queryKey: ['admin-instructors', { search: trimmedSearch, page }],
+    queryFn: () =>
+      instructorsApi.adminList({
+        search: trimmedSearch || undefined,
+        page,
+        limit: PAGE_SIZE,
+      }),
+    placeholderData: keepPreviousData,
   });
+
+  const items = listQuery.data?.items ?? [];
+  const total = listQuery.data?.total ?? 0;
+  const pageLimit =
+    typeof listQuery.data?.limit === 'number' && listQuery.data.limit > 0
+      ? listQuery.data.limit
+      : PAGE_SIZE;
+  const totalPages = Math.max(
+    1,
+    typeof listQuery.data?.totalPages === 'number' && listQuery.data.totalPages > 0
+      ? listQuery.data.totalPages
+      : Math.ceil(total / pageLimit),
+  );
+  // 翻页占位数据不能用于校正页码；软删末页唯一项后自动回退到最后有效页
+  const outOfRange = !!listQuery.data && !listQuery.isPlaceholderData && page > totalPages;
+  useEffect(() => {
+    if (outOfRange) setPage(totalPages);
+  }, [outOfRange, totalPages]);
 
   // 专长列表
   const expertisesQuery = useQuery({
@@ -120,8 +217,9 @@ export function AdminInstructorsPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: CreateInstructorRequest }) =>
-      instructorsApi.adminUpdate(id, payload),
+    mutationFn: ({ id, payload }: { id: string; payload: AdminInstructorUpdatePayload }) =>
+      // null = 主动清空, 后端 DTO @IsOptional() 放行; 共享类型暂未含 null, 待 Leader 协调
+      instructorsApi.adminUpdate(id, payload as UpdateInstructorRequest),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-instructors'] });
       queryClient.invalidateQueries({ queryKey: ['instructors'] });
@@ -129,6 +227,7 @@ export function AdminInstructorsPage() {
       setShowForm(false);
       setEditingId(null);
       setForm(emptyForm);
+      setInitialForm(emptyForm);
     },
     onError: (e: any) => {
       showToast(`更新失败: ${e?.response?.data?.message ?? e.message}`, 'error');
@@ -151,7 +250,7 @@ export function AdminInstructorsPage() {
   const startEdit = async (id: string) => {
     try {
       const data = await instructorsApi.adminGet(id);
-      setForm({
+      const loaded: InstructorForm = {
         name: data.name ?? '',
         nameEn: data.nameEn ?? '',
         slug: data.slug ?? '',
@@ -170,7 +269,9 @@ export function AdminInstructorsPage() {
         websiteUrl: data.websiteUrl ?? '',
         published: !!data.publishedAt,
         expertiseIds: data.expertiseLinks.map((l) => l.expertise.id),
-      });
+      };
+      setForm(loaded);
+      setInitialForm(loaded);
       setEditingId(id);
       setShowForm(true);
     } catch (e: any) {
@@ -180,6 +281,7 @@ export function AdminInstructorsPage() {
 
   const startCreate = () => {
     setForm(emptyForm);
+    setInitialForm(emptyForm);
     setEditingId(null);
     setShowForm(true);
   };
@@ -188,12 +290,18 @@ export function AdminInstructorsPage() {
     setShowForm(false);
     setEditingId(null);
     setForm(emptyForm);
+    setInitialForm(emptyForm);
   };
 
   const submitForm = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) {
       showToast('请填写讲师姓名', 'error');
+      return;
+    }
+    if (editingId) {
+      // #53: diff 初始快照, 主动清空送 null / [], 未改动省略
+      updateMutation.mutate({ id: editingId, payload: buildUpdatePayload(form, initialForm) });
       return;
     }
     const payload: CreateInstructorRequest = {
@@ -216,11 +324,7 @@ export function AdminInstructorsPage() {
       published: form.published,
       expertiseIds: form.expertiseIds.length > 0 ? form.expertiseIds : undefined,
     };
-    if (editingId) {
-      updateMutation.mutate({ id: editingId, payload });
-    } else {
-      createMutation.mutate(payload);
-    }
+    createMutation.mutate(payload);
   };
 
   const toggleExpertise = (id: string) => {
@@ -299,24 +403,53 @@ export function AdminInstructorsPage() {
                   id={searchId}
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
                   placeholder="搜索讲师名字 / 头衔 / headline…"
                   className={cn(ADMIN_INPUT_CLASS, 'max-w-sm')}
                 />
               </div>
 
               {/* 讲师表格 */}
-              {listQuery.isLoading ? (
+              {listQuery.isLoading || outOfRange || (listQuery.isPlaceholderData && items.length === 0) ? (
                 <div className="rounded-2xl border border-neutral-200/80 bg-neutral-0 p-8 text-center text-sm text-neutral-500 shadow-sm">
                   加载中…
                 </div>
               ) : listQuery.isError ? (
                 <div className="rounded-2xl border border-danger-500/30 bg-danger-100 text-danger-700 p-4 text-sm">
                   加载失败: {(listQuery.error as any)?.message}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void listQuery.refetch();
+                    }}
+                    className="ml-2 font-semibold underline"
+                  >
+                    重试
+                  </button>
                 </div>
-              ) : (listQuery.data?.items?.length ?? 0) === 0 ? (
+              ) : items.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-neutral-300 bg-neutral-0 p-10 text-center text-sm text-neutral-500">
-                  还没有讲师，点击右上角「新建讲师」开始。
+                  {hasSearch ? (
+                    <div className="space-y-3">
+                      <p>未找到与「{trimmedSearch}」匹配的讲师</p>
+                      <AdminButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setSearch('');
+                          setPage(1);
+                        }}
+                      >
+                        清空搜索
+                      </AdminButton>
+                    </div>
+                  ) : (
+                    '还没有讲师，点击右上角「新建讲师」开始。'
+                  )}
                 </div>
               ) : (
                 <div className="rounded-2xl border border-neutral-200/80 bg-neutral-0 shadow-sm overflow-hidden">
@@ -333,7 +466,7 @@ export function AdminInstructorsPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {listQuery.data!.items.map((inst) => (
+                        {items.map((inst) => (
                           <tr
                             key={inst.id}
                             className="border-b last:border-b-0 border-neutral-200/60 hover:bg-neutral-50/70 transition-colors"
@@ -407,15 +540,25 @@ export function AdminInstructorsPage() {
                             </td>
                             <td className="px-5 py-3.5 text-right">
                               <div className="inline-flex items-center gap-1">
-                                <a
-                                  href={`/instructors/${inst.slug}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="p-2 rounded-lg text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 transition-colors"
-                                  title="前台预览"
-                                >
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                </a>
+                                {inst.publishedAt ? (
+                                  <a
+                                    href={`/instructors/${inst.slug}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="p-2 rounded-lg text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 transition-colors"
+                                    title="前台预览"
+                                    aria-label={`前台预览 ${inst.name}`}
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </a>
+                                ) : (
+                                  <span
+                                    className="px-2 py-1 text-xs text-neutral-500 whitespace-nowrap"
+                                    title="草稿状态，发布后才可前台预览"
+                                  >
+                                    发布后才可预览
+                                  </span>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => startEdit(inst.id)}
@@ -441,6 +584,40 @@ export function AdminInstructorsPage() {
                   </div>
                 </div>
               )}
+
+              {/* 分页 */}
+              {listQuery.data && total > 0 && !outOfRange && !listQuery.isError && (
+                <nav
+                  aria-label="讲师列表分页"
+                  className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="text-neutral-500 tabular-nums">
+                    共 <span className="font-semibold text-neutral-900">{total}</span> 条 · 第{' '}
+                    <span className="font-semibold text-neutral-900">{page}</span> / {totalPages} 页
+                    {listQuery.isFetching && (
+                      <Loader2 className="w-3 h-3 inline ml-2 animate-spin" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      disabled={page <= 1}
+                      className="rounded-full border border-neutral-200 bg-neutral-0 px-4 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      上一页
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      disabled={page >= totalPages}
+                      className="rounded-full border border-neutral-200 bg-neutral-0 px-4 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      下一页
+                    </button>
+                  </div>
+                </nav>
+              )}
             </>
           )}
         </>
@@ -464,22 +641,24 @@ export function AdminInstructorsPage() {
           onClose={() => setPendingDelete(null)}
           title="软删讲师"
           description={
-            <div className="space-y-2">
-              <p>
+            <span className="block space-y-2">
+              <span className="block">
                 确认软删 <strong>{pendingDelete.name}</strong> ?
-              </p>
-              <div className="flex items-start gap-2 rounded-xl border border-warning-500/30 bg-warning-100 p-3 text-xs text-warning-700">
+              </span>
+              <span className="flex items-start gap-2 rounded-xl border border-warning-500/30 bg-warning-100 p-3 text-xs text-warning-700">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <div>
+                <span>
                   软删会: 1) 置为草稿, 前台不再展示; 2) 解除该讲师的所有课程挂载。
                   物理删除需 Prisma 脚本, 业务端不开放。
-                </div>
-              </div>
-            </div>
+                </span>
+              </span>
+            </span>
           }
           confirmText="软删"
           variant="danger"
-          onConfirm={() => deleteMutation.mutate(pendingDelete.id)}
+          onConfirm={async () => {
+            await deleteMutation.mutateAsync(pendingDelete.id);
+          }}
         />
       )}
     </div>
@@ -509,9 +688,10 @@ function InstructorFormView({
   isEditing: boolean;
   isSubmitting: boolean;
 }) {
+  const [importing,setImporting]=useState(false);
   return (
     <form
-      onSubmit={onSubmit}
+      onSubmit={(e)=>importing?e.preventDefault():onSubmit(e)}
       className="space-y-6 rounded-2xl border border-neutral-200/80 bg-neutral-0 p-6 shadow-sm"
     >
       <div className="flex items-center justify-between">
@@ -598,20 +778,10 @@ function InstructorFormView({
               onChange={(v) => setForm({ ...form, headlineEn: v })}
             />
           </Field>
-          <Field label="Bio (中文) — 详情页用, 支持换行">
-            <TextArea
-              value={form.bio}
-              onChange={(v) => setForm({ ...form, bio: v })}
-              rows={5}
-            />
-          </Field>
-          <Field label="Bio (英文)">
-            <TextArea
-              value={form.bioEn}
-              onChange={(v) => setForm({ ...form, bioEn: v })}
-              rows={5}
-            />
-          </Field>
+          <MarkdownEditor label="讲师简介（中文）" publicImages imageScope="editor-image" maxLength={5000}
+            disabled={importing || isSubmitting} onBusyChange={setImporting} value={form.bio} onChange={bio => setForm(prev=>({...prev,bio}))} />
+          <MarkdownEditor label="讲师简介（英文）" publicImages imageScope="editor-image" maxLength={5000}
+            disabled={importing || isSubmitting} onBusyChange={setImporting} value={form.bioEn} onChange={bioEn => setForm(prev=>({...prev,bioEn}))} />
         </div>
       </Section>
 
@@ -690,7 +860,7 @@ function InstructorFormView({
         <AdminButton type="button" variant="secondary" onClick={onCancel}>
           取消
         </AdminButton>
-        <AdminButton type="submit" disabled={isSubmitting}>
+        <AdminButton type="submit" disabled={isSubmitting || importing}>
           <Save className="w-4 h-4" />
           {isSubmitting ? '提交中…' : isEditing ? '保存修改' : '创建讲师'}
         </AdminButton>
@@ -751,25 +921,6 @@ function Input({
       placeholder={placeholder}
       required={required}
       className={cn(ADMIN_INPUT_CLASS, mono && 'font-mono')}
-    />
-  );
-}
-
-function TextArea({
-  value,
-  onChange,
-  rows = 4,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  rows?: number;
-}) {
-  return (
-    <textarea
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      rows={rows}
-      className={cn(ADMIN_INPUT_CLASS, 'resize-y')}
     />
   );
 }

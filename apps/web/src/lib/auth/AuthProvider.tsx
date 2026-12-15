@@ -129,13 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAuth(session.user, session.accessToken);
           activeUser = session.user;
         } else {
-          // refresh 失败 (401 = 未登录) — 但如果 store 已经有 user (上次登录遗留),
-          // 保留 user, 仅清 identities (避免每次 mount 把已登录用户踢出)
-          // 这样 ProtectedRoute 不会误判, Layout 头像也不会消失
-          // 真正的 logout 由 clearAuth() 主动调 (退出按钮)
-          if (!useAuthStore.getState().user) {
-            clearAuth();
-          }
+          // 匿名探活不改变身份。clearAuth 会清空仍在加载的公开查询。
           activeUser = useAuthStore.getState().user;
         }
         // Identity 列表是增强信息，不能因该端点短暂失败而清除已建立的登录会话。
@@ -152,7 +146,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         // eslint-disable-next-line no-console
         console.warn('[AuthProvider] boot failed:', err);
-        clearAuth();
+        if (useAuthStore.getState().user) clearAuth();
+        else setAccessToken(null);
         setIdentities([]);
       } finally {
         if (!cancelled) setIsAuthenticating(false);

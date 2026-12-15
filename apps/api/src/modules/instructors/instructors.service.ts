@@ -219,7 +219,7 @@ export class InstructorsService {
   // 创建
   // =============================================================
 
-  async create(dto: CreateInstructorDto) {
+  async create(dto: CreateInstructorDto, actorId?: string) {
     const { published, expertiseIds, ...rest } = dto;
 
     // slug 自动生成 (如果没指定)
@@ -253,6 +253,7 @@ export class InstructorsService {
     });
 
     await this.auditLog.log({
+      userId: actorId,
       action: 'instructor.create',
       entity: 'instructor',
       entityId: instructor.id,
@@ -266,7 +267,7 @@ export class InstructorsService {
   // 更新
   // =============================================================
 
-  async update(id: string, dto: UpdateInstructorDto) {
+  async update(id: string, dto: UpdateInstructorDto, actorId?: string) {
     const existing = await this.prisma.instructor.findUnique({
       where: { id },
       select: { id: true, slug: true, publishedAt: true },
@@ -309,6 +310,7 @@ export class InstructorsService {
     });
 
     await this.auditLog.log({
+      userId: actorId,
       action: 'instructor.update',
       entity: 'instructor',
       entityId: id,
@@ -327,7 +329,7 @@ export class InstructorsService {
    * 同时解除该讲师的所有 courseLink (避免历史课程显示悬空)
    * 真正物理删除只走 Prisma 维护脚本, 业务端不开放
    */
-  async softDelete(id: string) {
+  async softDelete(id: string, actorId?: string) {
     const existing = await this.prisma.instructor.findUnique({
       where: { id },
       select: { id: true },
@@ -346,6 +348,7 @@ export class InstructorsService {
     ]);
 
     await this.auditLog.log({
+      userId: actorId,
       action: 'instructor.softDelete',
       entity: 'instructor',
       entityId: id,
@@ -365,7 +368,7 @@ export class InstructorsService {
    * - role=instructor 允许 isPrimary=true; role=mentor 强制 isPrimary=false
    * - 同 (courseId, role=instructor) 已存在 isPrimary=true 时, 后者覆盖前者 (单主讲师约束)
    */
-  async linkToCourse(courseId: string, dto: LinkCourseDto) {
+  async linkToCourse(courseId: string, dto: LinkCourseDto, actorId?: string) {
     // 校验课程存在
     const course = await this.prisma.course.findUnique({
       where: { id: courseId },
@@ -428,6 +431,7 @@ export class InstructorsService {
       }
 
       await this.auditLog.log({
+        userId: actorId,
         action: 'instructor.link',
         entity: 'course_instructor_link',
         entityId: link.id,
@@ -441,7 +445,7 @@ export class InstructorsService {
   /**
    * 解除讲师-课程 link
    */
-  async unlinkFromCourse(courseId: string, linkId: string) {
+  async unlinkFromCourse(courseId: string, linkId: string, actorId?: string) {
     const link = await this.prisma.courseInstructorLink.findUnique({
       where: { id: linkId },
       select: { id: true, courseId: true, role: true, isPrimary: true },
@@ -471,6 +475,7 @@ export class InstructorsService {
       }
     });
     await this.auditLog.log({
+      userId: actorId,
       action: 'instructor.unlink',
       entity: 'course_instructor_link',
       entityId: linkId,
@@ -484,7 +489,7 @@ export class InstructorsService {
    * 策略: diff - 先删后建, 用事务保证原子性
    * 注: 简单可靠, link 数小 (单课程 < 5 个) 性能可接受
    */
-  async syncCourseLinks(courseId: string, dto: SyncCourseLinksDto) {
+  async syncCourseLinks(courseId: string, dto: SyncCourseLinksDto, actorId?: string) {
     // 校验课程
     const course = await this.prisma.course.findUnique({
       where: { id: courseId },
@@ -556,6 +561,7 @@ export class InstructorsService {
       }
 
       await this.auditLog.log({
+        userId: actorId,
         action: 'instructor.syncLinks',
         entity: 'course',
         entityId: courseId,
@@ -606,7 +612,7 @@ export class InstructorsService {
   // 排序
   // =============================================================
 
-  async reorder(dto: ReorderInstructorsDto) {
+  async reorder(dto: ReorderInstructorsDto, actorId?: string) {
     // 校验: 所有 ID 存在
     const found = await this.prisma.instructor.findMany({
       where: { id: { in: dto.orderedIds } },
@@ -627,6 +633,7 @@ export class InstructorsService {
     );
 
     await this.auditLog.log({
+      userId: actorId,
       action: 'instructor.reorder',
       entity: 'instructor',
       details: { count: dto.orderedIds.length },
@@ -721,7 +728,7 @@ export class InstructorsService {
     });
   }
 
-  async createExpertise(dto: CreateExpertiseDto) {
+  async createExpertise(dto: CreateExpertiseDto, actorId?: string) {
     const existing = await this.prisma.instructorExpertise.findUnique({
       where: { key: dto.key },
       select: { id: true },
@@ -739,6 +746,7 @@ export class InstructorsService {
     });
 
     await this.auditLog.log({
+      userId: actorId,
       action: 'expertise.create',
       entity: 'instructor_expertise',
       entityId: created.id,
@@ -748,7 +756,7 @@ export class InstructorsService {
     return created;
   }
 
-  async updateExpertise(id: string, dto: UpdateExpertiseDto) {
+  async updateExpertise(id: string, dto: UpdateExpertiseDto, actorId?: string) {
     const existing = await this.prisma.instructorExpertise.findUnique({
       where: { id },
       select: { id: true },
@@ -761,6 +769,7 @@ export class InstructorsService {
     });
 
     await this.auditLog.log({
+      userId: actorId,
       action: 'expertise.update',
       entity: 'instructor_expertise',
       entityId: id,
@@ -769,7 +778,7 @@ export class InstructorsService {
     return updated;
   }
 
-  async deleteExpertise(id: string) {
+  async deleteExpertise(id: string, actorId?: string) {
     const existing = await this.prisma.instructorExpertise.findUnique({
       where: { id },
       select: { id: true },
@@ -779,6 +788,7 @@ export class InstructorsService {
     // 关联 link 走 cascade, 自动删
     await this.prisma.instructorExpertise.delete({ where: { id } });
     await this.auditLog.log({
+      userId: actorId,
       action: 'expertise.delete',
       entity: 'instructor_expertise',
       entityId: id,

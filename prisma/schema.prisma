@@ -37,6 +37,8 @@ model User {
   auditLogs            AuditLog[]
   hackathonRegs        HackathonRegistration[]
   reviewedHackathonRegs HackathonRegistration[] @relation("HackathonRegistrationReviewer")
+  hackathonFollowUps   HackathonFollowUp[]
+  updatedHackathonFollowUps HackathonFollowUp[] @relation("HackathonFollowUpUpdater")
   submissions          Submission[]
   scoredSubmissions    Submission[]          @relation("SubmissionScorer")
   practiceCompletions  PracticeCompletion[]
@@ -62,6 +64,10 @@ model User {
   assessmentAttempts   AssessmentAttempt[]
   aiGenerationJobs     AiGenerationJob[]
   aiBudgetReservations AiBudgetReservation[]
+  topicWorks                 TopicWork[]
+  topicWorkVersions          TopicWorkVersion[]
+  reviewedTopicWorkVersions  TopicWorkVersion[] @relation("TopicWorkVersionReviewer")
+  topicHelps                 TopicHelp[]
 
   @@index([email, deletedAt])
   @@index([role, deletedAt])
@@ -684,6 +690,7 @@ model Hackathon {
   updatedAt              DateTime        @updatedAt @map("updated_at")
 
   registrations HackathonRegistration[]
+  followUps     HackathonFollowUp[]
   judges        Judge[]
   submissions   Submission[]
   announcements Announcement[]
@@ -768,6 +775,8 @@ model HackathonRegistration {
   reviewedById String?            @map("reviewed_by_id")
   // 软删：用户取消报名走 deletedAt, 保留审计
   deletedAt    DateTime?          @map("deleted_at")
+  // 最近一次取消后重新报名的时间; 旧数据保留 NULL, 不做猜测性回填
+  lastRejoinedAt DateTime?        @map("last_rejoined_at")
 
   hackathon  Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -784,6 +793,28 @@ enum RegistrationStatus {
   registered
   cancelled
   checked_in
+}
+
+// 黑客松跨届运营名单: 按 (场次, 用户) 记录的后续触达状态
+// 复合主键 (hackathonId, userId); 场次 / 用户删除时级联清理,
+// 操作管理员删除时 updatedById 置 NULL 保留记录
+model HackathonFollowUp {
+  hackathonId String   @map("hackathon_id")
+  userId      String   @map("user_id")
+  // 自由文本状态 (如 pending / contacted / converted), 不做 enum 以便运营扩展
+  status      String   @db.VarChar(24)
+  // 最后操作的管理员; 管理员账号删除时置 NULL
+  updatedById String?  @map("updated_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  hackathon Hackathon @relation(fields: [hackathonId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedBy User?     @relation("HackathonFollowUpUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@id([hackathonId, userId])
+  @@index([hackathonId, status])
+  @@map("hackathon_follow_ups")
 }
 
 enum NotificationKind {
@@ -2027,4 +2058,88 @@ model I18nMessage {
   @@id([key, locale])
   @@index([category])
   @@map("i18n_messages")
+}
+
+// ==================== Topics (话题作品) ====================
+// TopicSpace: 话题稳定键空间, key 是程序内稳定标识, repository 全局唯一
+// TopicWork: 一件话题作品, 版本快照存 TopicWorkVersion
+// 删除策略: 作品不做级联删除 (topic / author 外键 Restrict),
+// 版本与点赞随作品级联清理
+model TopicSpace {
+  key         String @id
+  repository  String @unique
+  createdAtMs BigInt @map("created_at_ms")
+
+  works TopicWork[]
+
+  @@map("topic_spaces")
+}
+
+model TopicWork {
+  id               String    @id @default(uuid())
+  topicKey         String    @map("topic_key")
+  authorId         String    @map("author_id")
+  latestVersion    Int       @default(1) @map("latest_version")
+  publishedVersion Int?      @map("published_version")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  topic    TopicSpace         @relation(fields: [topicKey], references: [key], onDelete: Restrict)
+  author   User               @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  versions TopicWorkVersion[]
+
+  @@index([topicKey])
+  @@index([authorId])
+  @@map("topic_works")
+}
+
+model TopicWorkVersion {
+  workId          String    @map("work_id")
+  version         Int
+  authorId        String    @map("author_id")
+  // 幂等键: 同一作者同一请求只产生一个版本
+  requestId       String    @map("request_id")
+  // 64 位 sha256 内容指纹
+  fingerprint     String    @db.Char(64)
+  title           String
+  byline          String
+  scenes          Json
+  questionNumbers Json      @map("question_numbers")
+  allowRemix      Boolean   @default(false) @map("allow_remix")
+  sourceWorkId    String?   @map("source_work_id")
+  sourceVersion   Int?      @map("source_version")
+  // pending / published / returned / failed (自由文本, 不做 enum)
+  status          String    @default("pending")
+  reviewerId      String?   @map("reviewer_id")
+  reviewNote      String?   @map("review_note") @db.VarChar(500)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  publishedAt     DateTime? @map("published_at")
+
+  work     TopicWork          @relation(fields: [workId], references: [id], onDelete: Cascade)
+  author   User               @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  reviewer User?              @relation("TopicWorkVersionReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  // 改编来源: 自引用 (workId, version)
+  source   TopicWorkVersion?  @relation("TopicWorkVersionSource", fields: [sourceWorkId, sourceVersion], references: [workId, version], onDelete: SetNull, map: "topic_work_versions_source_fkey")
+  remixes  TopicWorkVersion[] @relation("TopicWorkVersionSource")
+  helps    TopicHelp[]
+
+  @@id([workId, version])
+  @@unique([authorId, requestId])
+  @@index([workId, status, publishedAt])
+  @@index([status, createdAt])
+  @@map("topic_work_versions")
+}
+
+model TopicHelp {
+  workId    String   @map("work_id")
+  version   Int
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  workVersion TopicWorkVersion @relation(fields: [workId, version], references: [workId, version], onDelete: Cascade)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workId, version, userId])
+  @@index([userId, createdAt])
+  @@map("topic_helps")
 }

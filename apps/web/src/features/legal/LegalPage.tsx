@@ -106,7 +106,7 @@ export function LegalPage({
         path={location.pathname}
       />
       {/* 顶部 header — breadcrumb + eyebrow + title + lastUpdated */}
-      <header className="border-b border-neutral-200/80 bg-neutral-0">
+      <header className="og-band">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-14">
           {/* Breadcrumb */}
           <nav

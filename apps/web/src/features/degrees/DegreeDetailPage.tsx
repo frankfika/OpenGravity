@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { markdownSummary } from '../../lib/markdownSummary';
+import { MarkdownContent } from '../../components/MarkdownContent';
+import { BrandContext } from '../../lib/brand';
+import { useContext, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { Seo } from '../../components/Seo';
@@ -27,6 +30,7 @@ import { PurchaseModal } from './PurchaseModal';
 import { getPathTheme, PATH_ICON_MAP } from './pathThemes';
 
 export function DegreeDetailPage() {
+  const brand = useContext(BrandContext);
   const { id } = useParams<{ id: string }>();
   const { user } = useAuthStore();
   const [purchaseOpen, setPurchaseOpen] = useState(false);
@@ -128,7 +132,7 @@ export function DegreeDetailPage() {
     <div className="bg-neutral-50 min-h-screen text-neutral-900">
       <Seo
         title={`${degree.title} — 学习路径`}
-        description={degree.description ?? '学习路径详情页'}
+        description={markdownSummary(degree.description ?? '学习路径详情页')}
         path={`/degrees/${degree.id}`}
         image={degree.thumbnail || undefined}
         type="article"
@@ -137,7 +141,7 @@ export function DegreeDetailPage() {
           '@type': 'Course',
           name: degree.title,
           description: degree.description,
-          provider: { '@type': 'Organization', name: 'SecondPlanet' },
+          provider: { '@type': 'Organization', name: brand },
           offers: {
             '@type': 'Offer',
             category: degree.costType === 'free' ? 'Free' : 'Paid',
@@ -148,7 +152,7 @@ export function DegreeDetailPage() {
       />
 
       {/* 温暖浅色 Hero */}
-      <section className="border-b border-neutral-200/80 bg-neutral-0">
+      <section className="og-band">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-8 sm:pb-10">
           <Link
             to="/degrees"
@@ -197,9 +201,7 @@ export function DegreeDetailPage() {
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900 leading-tight">
                 {degree.title}
               </h1>
-              <p className="mt-3 text-sm sm:text-[15px] text-neutral-600 leading-relaxed max-w-2xl">
-                {degree.description}
-              </p>
+              <MarkdownContent>{degree.description ?? ''}</MarkdownContent>
 
               {/* 双栏定位与能力交付说明 */}
               <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -348,7 +350,7 @@ export function DegreeDetailPage() {
                     <button
                       type="button"
                       onClick={() => setPurchaseOpen(true)}
-                      className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-full bg-neutral-900 text-neutral-0 px-6 font-semibold text-sm hover:bg-neutral-800 transition-colors"
+                      className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-6 font-semibold text-sm hover:bg-brand-900 transition-colors"
                     >
                       <span>{isFree ? '免费加入学习' : `立即购买 ¥${degree.price}`}</span>
                       <ArrowRight className="w-4 h-4" />
@@ -356,7 +358,7 @@ export function DegreeDetailPage() {
                   ) : (
                     <Link
                       to={`/auth/login?from=${encodeURIComponent(`/degrees/${degree.id}`)}`}
-                      className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-full bg-neutral-900 text-neutral-0 px-6 font-semibold text-sm hover:bg-neutral-800 transition-colors"
+                      className="inline-flex w-full h-11 items-center justify-center gap-2 rounded-full bg-brand-700 text-ink-fg dark:text-neutral-950 px-6 font-semibold text-sm hover:bg-brand-900 transition-colors"
                     >
                       <span>登录后加入</span>
                       <ArrowRight className="w-4 h-4" />
@@ -453,7 +455,7 @@ export function DegreeDetailPage() {
 
                             {c.description && (
                               <p className="mt-1 text-xs sm:text-sm text-neutral-600 line-clamp-2 leading-relaxed">
-                                {c.description}
+                                {markdownSummary(c.description ?? '')}
                               </p>
                             )}
 

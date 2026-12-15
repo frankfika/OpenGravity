@@ -24,7 +24,7 @@ import { AuthShell, AuthTabSwitcher } from '../../components/auth/AuthShell';
 import { useToast } from '../../components/auth/Toast';
 import { useAuth } from '../../lib/auth/AuthContext';
 import { markOAuthLoginFrom, safeLoginReturnTo } from '../../lib/auth/oauthCallback';
-import { extractErrorMessage } from '../../lib/apiError';
+import { extractErrorMessage, getHttpStatus } from '../../lib/apiError';
 import { usePageSettings, useI18n, pickPage } from '../../lib/cms';
 import { useWebAssistantStore } from '../../stores/webAssistantStore';
 
@@ -34,6 +34,24 @@ const loginSchema = z.object({
   password: z.string().min(1, '请输入密码'),
 });
 type LoginFormValues = z.infer<typeof loginSchema>;
+
+function loginErrorMessage(error: unknown) {
+  const status = getHttpStatus(error);
+  const code = (error as { code?: string } | null)?.code;
+  const message = extractErrorMessage(error, '');
+  if (status === 408 || status === 504 || code === 'ECONNABORTED' || code === 'ETIMEDOUT'
+    || (error instanceof Error && /timeout/i.test(error.message))) {
+    return '登录请求超时，请重试';
+  }
+  if (status && status >= 500) return '登录服务暂时不可用，请稍后重试';
+  if (status === 429) return '登录请求过于频繁，请稍后重试';
+  if (status === 401 && /^invalid credentials$/i.test(message)) return '请检查邮箱或密码后重试';
+  if (status === 401 || status === 403) return '登录未获授权，请重试或联系管理员';
+  if (!status && !(error && typeof error === 'object' && 'response' in error && error.response)) {
+    return '无法连接登录服务，请检查网络后重试';
+  }
+  return message || '登录失败，请稍后重试';
+}
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -104,7 +122,7 @@ export function LoginPage() {
       }
       navigate(target, { replace: true });
     } catch (err: unknown) {
-      const msg = extractErrorMessage(err, '登录失败,请检查邮箱或密码');
+      const msg = loginErrorMessage(err);
       setSubmitError(msg);
       showToast(msg, 'error', 4000);
     }

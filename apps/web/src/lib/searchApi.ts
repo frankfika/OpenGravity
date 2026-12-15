@@ -161,7 +161,6 @@ export async function searchAll(q: string): Promise<SearchAllResult> {
   const query = q.trim();
 
   // 4 端点并行查(用 allSettled 避免一个挂掉全部挂)
-  // instructor 端点目前不存在,容错让单端点 null 不影响其他
   const [courseRes, degreeRes, hackathonRes, instructorRes] = await Promise.allSettled([
     api
       .get<CourseSearchRaw[]>('/api/v1/courses', { params: { search: query } })
@@ -190,10 +189,7 @@ export async function searchAll(q: string): Promise<SearchAllResult> {
     (hackathonRes.status === 'rejected' || !hackathonRes.value) ||
     (instructorRes.status === 'rejected' || !instructorRes.value);
 
-  // 客户端再过一遍搜索关键字(后端 search 已经过了一次,这里只是保险)
-  const filteredCourses = query
-    ? courses.filter((c) => matchQuery(c.title, query) || matchQuery(c.description ?? '', query))
-    : courses;
+  // 课程接口还会匹配主讲和关联讲师，结果摘要不一定包含命中的姓名。
   const filteredDegrees = query
     ? degrees.filter((d) => matchQuery(d.title, query) || matchQuery(d.description ?? '', query))
     : degrees;
@@ -206,13 +202,13 @@ export async function searchAll(q: string): Promise<SearchAllResult> {
 
   return {
     results: [
-      ...sortCourses(filteredCourses).map(mapCourse),
+      ...sortCourses(courses).map(mapCourse),
       ...sortDegrees(filteredDegrees).map(mapDegree),
       ...sortHackathons(filteredHackathons).map(mapHackathon),
       ...sortInstructors(filteredInstructors).map(mapInstructor),
     ],
     counts: {
-      course: filteredCourses.length,
+      course: courses.length,
       degree: filteredDegrees.length,
       hackathon: filteredHackathons.length,
       instructor: filteredInstructors.length,

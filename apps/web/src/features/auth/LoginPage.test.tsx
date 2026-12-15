@@ -256,3 +256,23 @@ it('passes the full invitation return path to the provider when session storage 
     storage.mockRestore();
   }
 });
+
+it.each([
+  [{ code: 'ERR_NETWORK' }, '无法连接登录服务，请检查网络后重试'],
+  [{ code: 'ECONNABORTED' }, '登录请求超时，请重试'],
+  [{ response: { status: 503 } }, '登录服务暂时不可用，请稍后重试'],
+  [{ response: { status: 401, data: { message: 'Invalid credentials' } } }, '请检查邮箱或密码后重试'],
+  [{ response: { status: 401, data: { message: 'Account is disabled' } } }, '登录未获授权，请重试或联系管理员'],
+] as const)('区分登录失败原因并保留回跳地址 %#', async (error, message) => {
+  signIn.mockRejectedValueOnce(error).mockResolvedValueOnce(baseSession());
+  renderLogin(makeAuthValue(), ['/auth/login?from=/courses/c1']);
+  const email = screen.getByPlaceholderText('you@company.com');
+  fireEvent.change(email, { target: { value: 'a@b.com' } });
+  fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'secret1' } });
+  fireEvent.click(screen.getByRole('button', { name: '登录' }));
+  expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
+  expect(email).toHaveValue('a@b.com');
+  expect(mockNavigate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '登录' }));
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/courses/c1', { replace: true }));
+});

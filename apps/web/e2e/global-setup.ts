@@ -130,6 +130,7 @@ const AI_COURSE_MOCKS: Array<[string, unknown]> = [
   ['**/api/v1/auth/refresh', { accessToken: 'e2e-prewarm-token' }],
   ['**/api/v1/auth/providers', { providers: [] }],
   ['**/api/v1/auth/identities', []],
+  ['**/api/v1/chat/capabilities', { enabled: true }],
   ['**/api/v1/ai-personal-courses/capabilities', { enabled: true }],
   ['**/api/v1/learning-projects/me**', { items: [], nextCursor: null }],
 ];
