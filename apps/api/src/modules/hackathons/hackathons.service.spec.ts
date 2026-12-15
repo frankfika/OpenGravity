@@ -918,6 +918,35 @@ describe('HackathonsService', () => {
       expect(mockPrisma.hackathonRegistration.update).not.toHaveBeenCalled();
     });
 
+    it('同一用户跨场次报名先锁用户，写冲突回滚后只审计成功的报名', async () => {
+      service = await buildService();
+      mockPrisma.hackathon.findUnique.mockResolvedValue({ id: 'h1', status: HackathonStatus.upcoming });
+      mockPrisma.hackathonRegistration.findUnique.mockResolvedValue(null);
+      mockPrisma.hackathonRegistration.create
+        .mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('deadlock', { code: 'P2034', clientVersion: 'test' }))
+        .mockResolvedValueOnce({ id: 'r1', userId: 'u1', status: 'registered' });
+      await expect(service.register('u1', 'h1')).resolves.toMatchObject({ id: 'r1' });
+      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(2);
+      const locks = mockPrisma.$queryRaw.mock.calls;
+      expect(locks[1][0].join('?')).toMatch(/FROM users WHERE id = .* FOR UPDATE/);
+      expect(locks[1][1]).toBe('u1');
+      expect(mockPrisma.$queryRaw.mock.invocationCallOrder[1])
+        .toBeLessThan(mockPrisma.hackathonRegistration.create.mock.invocationCallOrder[0]);
+      expect(mockAuditLog.log).toHaveBeenCalledTimes(1);
+    });
+
+    it('持续写冲突最多执行三次，其他事务错误不重试', async () => {
+      service = await buildService();
+      const deadlock = new Prisma.PrismaClientKnownRequestError('deadlock', { code: 'P2034', clientVersion: 'test' });
+      for (let i = 0; i < 3; i++) mockPrisma.$transaction.mockRejectedValueOnce(deadlock);
+      await expect(service.register('u1', 'h1')).rejects.toThrow('报名请求冲突');
+      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(3);
+      mockPrisma.$transaction.mockRejectedValueOnce(new Error('unknown commit'));
+      await expect(service.register('u1', 'h1')).rejects.toThrow('unknown commit');
+      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(4);
+      expect(mockAuditLog.log).not.toHaveBeenCalled();
+    });
+
     it('并发首次报名撞 P2002 时返回已存在记录', async () => {
       service = await buildService();
       mockPrisma.hackathon.findUnique.mockResolvedValue({
@@ -2311,7 +2340,9 @@ describe('HackathonsService', () => {
     });
     await service.register('u1', 'h1', {}, 'token');
     expect(mockPoints.award).not.toHaveBeenCalled();
-    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.$queryRaw.mock.calls[0][0].join('?')).toMatch(/FROM hackathons WHERE id = .* FOR UPDATE/);
+    expect(mockPrisma.$queryRaw.mock.calls[1][0].join('?')).toMatch(/FROM users WHERE id = .* FOR UPDATE/);
     const lockOrder = mockPrisma.$queryRaw.mock.invocationCallOrder[0];
     expect(lockOrder).toBeLessThan(mockPrisma.hackathonInvitation.count.mock.invocationCallOrder[0]);
   });

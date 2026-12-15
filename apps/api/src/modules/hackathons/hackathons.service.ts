@@ -445,13 +445,7 @@ export class HackathonsService {
   async register(
     userId: string, hackathonId: string, answers: Record<string, unknown> = {}, inviteToken?: string,
   ) {
-    const afterCommit: Array<() => Promise<void>> = [];
-    const registration = await this.prisma.$transaction(async (db) => {
-      if (db.$queryRaw) {
-        await db.$queryRaw`SELECT id FROM hackathons WHERE id = ${hackathonId} FOR UPDATE`;
-      }
-      return this.registerInTransaction(userId, hackathonId, answers, inviteToken, db, afterCommit);
-    });
+    const { registration, afterCommit } = await this.commitRegistration(userId, hackathonId, answers, inviteToken);
     for (const effect of afterCommit) await effect();
     // 报名此前完全没有审计记录
     await this.auditLog.log({
@@ -466,6 +460,31 @@ export class HackathonsService {
       },
     });
     return registration;
+  }
+
+  private async commitRegistration(
+    userId: string, hackathonId: string, answers: Record<string, unknown>, inviteToken?: string,
+  ) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.prisma.$transaction(async (db) => {
+          // An insert takes a shared FK lock on the user. Lock exclusively first so
+          // concurrent registrations for different events never both upgrade it.
+          await db.$queryRaw`SELECT id FROM hackathons WHERE id = ${hackathonId} FOR UPDATE`;
+          await db.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+          const afterCommit: Array<() => Promise<void>> = [];
+          const registration = await this.registerInTransaction(
+            userId, hackathonId, answers, inviteToken, db, afterCommit,
+          );
+          return { registration, afterCommit };
+        });
+      } catch (error) {
+        // P2034 guarantees rollback. Never replay an ambiguous commit or any post-commit effect.
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2034') throw error;
+        if (attempt >= 2) throw new ConflictException('报名请求冲突，请稍后重试');
+        await new Promise(resolve => setTimeout(resolve, 15 * (attempt + 1)));
+      }
+    }
   }
 
   private async registerInTransaction(

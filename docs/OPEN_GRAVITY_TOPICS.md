@@ -53,3 +53,9 @@
 在仓库根目录按锁文件安装依赖并构建共享类型。运行 `pnpm --dir apps/api exec jest --runInBand src/modules/site/topic src/modules/chat/topic-preview` 和 `pnpm --dir apps/web exec vitest run src/features/topics`。MySQL 用例仅在设置 `TOPIC_TEST_DATABASE_URL` 后启用，目标必须为本机 127.0.0.1 的独立 topic_test 数据库，已应用上述迁移。合成用户和作品在测试结束时清理。
 
 `apps/web/e2e/topics.spec.ts` 使用 Playwright 模拟浏览器 API。服务端集成用例使用真实 MySQL、模拟 Scion 身份与问题列表，HTTP 用例替换登录凭据验证，保留角色守卫。AI 用例使用内存传输。上述结果不能证明真实 Scion 发帖、跨客户端同步或付费 Provider 已经可用。
+
+### 2026-12-15 隔离验收记录
+
+使用本机独立 MySQL 8、Redis 和 NestJS API，通过 HTTP 分别登录两位作者和一位管理员。用本地命令行替身提供专用知识仓库及一条已关闭的问题，两位作者并发投稿成功。重复提交只产生一份待审记录，普通作者审核返回 403。管理员发布第一份、退回第二份后，第二位作者可看到退回原因并提交新版。审核旧版返回 409，发布新版后两份作品均可读，公开列表没有作者账号 ID。另一位作者无法读取本人的帮助反馈。无关联问题的独立投稿也通过。
+
+本轮没有向外部仓库发帖。公开问题的创建回执来自替身，未使用真实服务账号或付费模型。上线前仍需在获准的独立知识仓库核对写入和跨客户端同步。

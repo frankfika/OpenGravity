@@ -46,6 +46,22 @@ async function login(page: Page, email: string, password: string) {
   await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15_000 });
 }
 
+// 后台列表按 20 条分页且包含已取消活动，测试库累积历史活动后目标活动未必在第 1 页；
+// 通过列表页搜索栏精准定位，避免分页漂移。
+async function searchAdminHackathon(page: Page, title: string) {
+  await page.goto('/admin/hackathons');
+  const searchInput = page.getByLabel('搜索活动');
+  await expect(searchInput).toBeVisible({ timeout: 15_000 });
+  await searchInput.fill(title);
+  const searched = page.waitForResponse((response) => {
+    if (response.request().method() !== 'GET') return false;
+    const url = new URL(response.url());
+    return url.pathname.endsWith('/api/v1/hackathons') && url.searchParams.get('search') === title;
+  });
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  expect((await searched).ok(), `搜索黑客松失败: ${title}`).toBeTruthy();
+}
+
 // 登录态是 Bearer access token (sessionStorage), context.request 不自动携带 —— 手动带 header
 async function authedRequest(
   context: BrowserContext,
@@ -167,10 +183,12 @@ test.describe.serial('黑客松报名数据保全', () => {
     await login(page, ADMIN.email, ADMIN.password);
     const context = page.context();
 
-    await page.goto('/admin/hackathons');
+    await searchAdminHackathon(page, TITLE);
     // 列表里活动标题本身就是编辑入口(不再有单独的「管理」按钮)
     // exact: true —— 「取消活动 {标题}」「删除活动 {标题}」的 aria-label 也含标题, 子串匹配会命中多个
-    await page.getByRole('button', { name: TITLE, exact: true }).click();
+    const titleButton = page.getByRole('button', { name: TITLE, exact: true });
+    await expect(titleButton).toBeVisible({ timeout: 15_000 });
+    await titleButton.click();
     await expect(page.getByText(`编辑 · ${TITLE}`)).toBeVisible();
 
     // 只改标题, 不碰报名表 —— 这正是最容易把 registrationFields 覆盖成空数组的操作
@@ -178,8 +196,20 @@ test.describe.serial('黑客松报名数据保全', () => {
     // 不是嵌套关系, 所以只能用 getByLabel 走 label 关联, 不能 locator('label').locator('input')
     const titleInput = page.getByLabel(/^标题/);
     await titleInput.fill(TITLE_EDITED);
-    await page.getByRole('button', { name: '保存基础信息' }).click();
-    await expect(page.getByText('黑客松设置已保存')).toBeVisible({ timeout: 15_000 });
+    const saveBasicButton = page.getByRole('button', { name: '保存基础信息' });
+    await expect(saveBasicButton).toBeEnabled();
+    const basicPatch = page.waitForRequest(
+      (req) => req.method() === 'PATCH' && req.url().endsWith(`/api/v1/hackathons/${hackathonId}`),
+    );
+    await saveBasicButton.click();
+    const basicPayload = (await basicPatch).postDataJSON() as Record<string, unknown>;
+    expect(basicPayload.title).toBe(TITLE_EDITED);
+    expect('registrationFields' in basicPayload, '保存基础信息不应附带 registrationFields').toBe(false);
+    await expect(page.getByText('基础信息已保存', { exact: true })).toBeVisible({ timeout: 15_000 });
+    // 新版分区保存后留在编辑页与当前页签
+    await expect(page).toHaveURL(`/admin/hackathons/${hackathonId}`);
+    await expect(page.getByRole('tab', { name: '基础信息' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText(`编辑 · ${TITLE_EDITED}`)).toBeVisible();
 
     await expectRegistrationDataIntact(context, page, '保存基础信息后');
 
@@ -193,15 +223,27 @@ test.describe.serial('黑客松报名数据保全', () => {
     await login(page, ADMIN.email, ADMIN.password);
     const context = page.context();
 
-    await page.goto('/admin/hackathons');
-    await page.getByRole('button', { name: TITLE_EDITED, exact: true }).click();
+    await searchAdminHackathon(page, TITLE_EDITED);
+    const titleButton = page.getByRole('button', { name: TITLE_EDITED, exact: true });
+    await expect(titleButton).toBeVisible({ timeout: 15_000 });
+    await titleButton.click();
     await page.getByRole('tab', { name: '报名表' }).click();
 
     // 表单里两个字段都在
     await expect(page.getByLabel('字段名称')).toHaveCount(FORM_FIELDS.length);
 
-    await page.getByRole('button', { name: '保存报名设置' }).click();
-    await expect(page.getByText('黑客松设置已保存')).toBeVisible({ timeout: 15_000 });
+    const saveRegistrationButton = page.getByRole('button', { name: '保存报名设置' });
+    await expect(saveRegistrationButton).toBeEnabled();
+    const registrationPatch = page.waitForRequest(
+      (req) => req.method() === 'PATCH' && req.url().endsWith(`/api/v1/hackathons/${hackathonId}`),
+    );
+    await saveRegistrationButton.click();
+    const registrationPayload = (await registrationPatch).postDataJSON() as Record<string, unknown>;
+    expect(Object.keys(registrationPayload).sort()).toEqual(['registrationFields', 'registrationMode']);
+    await expect(page.getByText('报名设置已保存', { exact: true })).toBeVisible({ timeout: 15_000 });
+    // 新版分区保存后留在编辑页与报名表页签
+    await expect(page).toHaveURL(`/admin/hackathons/${hackathonId}`);
+    await expect(page.getByRole('tab', { name: '报名表' })).toHaveAttribute('aria-selected', 'true');
 
     await expectRegistrationDataIntact(context, page, '保存报名设置后');
   });
@@ -232,13 +274,16 @@ test.describe.serial('黑客松报名数据保全', () => {
     await login(page, ADMIN.email, ADMIN.password);
     const context = page.context();
 
-    await page.goto('/admin/hackathons');
-    await page.getByRole('button', { name: `取消活动 ${TITLE_EDITED}` }).click();
+    await searchAdminHackathon(page, TITLE_EDITED);
+    const cancelButton = page.getByRole('button', { name: `取消活动 ${TITLE_EDITED}` });
+    await expect(cancelButton).toBeVisible({ timeout: 15_000 });
+    await cancelButton.click();
     await page.getByRole('button', { name: '确认取消' }).click();
     // 活动状态改为已取消后, 列表里不再提供「取消活动」按钮(status !== 'cancelled' 才渲染)
-    await expect(page.getByRole('button', { name: `取消活动 ${TITLE_EDITED}` })).toHaveCount(0, {
+    await expect(cancelButton).toHaveCount(0, {
       timeout: 15_000,
     });
+    await expect(page.getByRole('button', { name: TITLE_EDITED, exact: true })).toBeVisible();
     // 状态确实落到 cancelled(证明这次操作真的执行了, 不是没生效所以"没丢")
     const detail = await fetchFields(context, page);
     expect((detail as { status?: string }).status, '活动状态应为已取消').toBe('cancelled');

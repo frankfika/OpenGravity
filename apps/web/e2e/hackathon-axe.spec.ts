@@ -15,6 +15,22 @@ async function login(page: Page, email: string, password: string) {
   await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 10_000 });
 }
 
+// 后台列表按 20 条分页且包含已取消活动，历史测试数据超过一页时新活动未必落在第 1 页；
+// 通过列表页搜索栏精准定位目标活动，避免分页漂移。
+async function searchAdminHackathon(page: Page, title: string) {
+  await page.goto('/admin/hackathons');
+  const searchInput = page.getByLabel('搜索活动');
+  await expect(searchInput).toBeVisible({ timeout: 15_000 });
+  await searchInput.fill(title);
+  const searched = page.waitForResponse((response) => {
+    if (response.request().method() !== 'GET') return false;
+    const url = new URL(response.url());
+    return url.pathname.endsWith('/api/v1/hackathons') && url.searchParams.get('search') === title;
+  });
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  expect((await searched).ok(), `search hackathon failed: ${title}`).toBeTruthy();
+}
+
 async function axe(page: Page, label: string) {
   // 掐掉入场动画 — 扫描瞬间文字还在 fade-in 会算出过低的对比度(误报)
   await page.addStyleTag({ content: '*,*::before,*::after{animation:none !important;transition:none !important;}' });
@@ -138,7 +154,7 @@ test.describe('hackathon pages axe gate', () => {
     // AdminLayout 在 <md 视口拦截并提示桌面访问(产品行为), 移动端没有 admin 工作台可门禁
     test.skip(isMobile, 'admin layout requires desktop viewport');
     await login(page, ADMIN.email, ADMIN.password);
-    await page.goto('/admin/hackathons');
+    await searchAdminHackathon(page, eventTitle);
     // 列表里活动标题本身就是编辑入口(不再有单独的「管理」按钮)
     // exact: true —— 「取消活动 {标题}」「删除活动 {标题}」的 aria-label 也含标题, 子串匹配会命中多个
     const titleButton = page.getByRole('button', { name: eventTitle, exact: true });
@@ -201,7 +217,10 @@ test('管理员分区编辑图文，保存后游客可读，普通账号不能�
   await rules.getByRole('button', { name: '预览' }).click();
   await expect(rules.getByRole('img', { name: 'open-gravity' })).toBeVisible();
   await page.getByRole('button', { name: '保存基础信息' }).click();
-  await expect(page.getByText('黑客松设置已保存')).toBeVisible();
+  await expect(page.getByText('基础信息已保存', { exact: true })).toBeVisible();
+  // 分区保存后停在编辑页与当前页签，刷新后继续从服务端回读校验
+  await expect(page).toHaveURL(`/admin/hackathons/${hackathonId}`);
+  await expect(page.getByRole('tab', { name: '基础信息' })).toHaveAttribute('aria-selected', 'true');
   await page.reload();
   await expect(text('奖项说明')).toHaveValue(/纪念奖杯/);
   await expect(text('比赛规则')).toHaveValue(/open-gravity/);
@@ -212,6 +231,9 @@ test('管理员分区编辑图文，保存后游客可读，普通账号不能�
   );
   await page.getByRole('button', { name: '保存作品设置' }).click();
   expect((await saved).ok()).toBeTruthy();
+  await expect(page.getByText('作品设置已保存', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(`/admin/hackathons/${hackathonId}`);
+  await expect(page.getByRole('tab', { name: '作品设置' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: '赛事公告' }).click();
   await page.getByLabel(/公告标题/).fill('赛程更新');
   await text('公告正文').fill('## 新赛程');
