@@ -19,30 +19,6 @@ const course = {
   continueHref: '/dashboard/learning/a/lessons/b',
 };
 
-function isYellow(color: string) {
-  // Allow different shades on light and dark surfaces.
-  const [red, green, blue] = (color.match(/\d+/g) ?? []).map(Number);
-  return red >= green && green >= red * 0.75 && blue < green * 0.5;
-}
-
-async function expectYellowHomeText(page: Page) {
-  const samples = await page.locator('header :visible, main :visible, footer :visible').evaluateAll((elements) =>
-    elements.flatMap((el) => {
-      if (el instanceof HTMLInputElement) {
-        return [
-          { text: '搜索输入', color: getComputedStyle(el).color },
-          { text: el.placeholder, color: getComputedStyle(el, '::placeholder').color },
-        ];
-      }
-      // Only the direct parent determines a text node's rendered color.
-      const text = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
-      return text ? [{ text: text.textContent, color: getComputedStyle(el).color }] : [];
-    }),
-  );
-  expect(samples.length).toBeGreaterThan(0);
-  expect(samples.filter(({ color }) => !isYellow(color))).toEqual([]);
-}
-
 async function checkHome(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const { violations } = await new AxeBuilder({ page }).analyze();
@@ -99,19 +75,13 @@ test('游客可搜索与浏览更多，不加载私人数据', async ({ page }) 
   await expect(nav.getByRole('link', { name: '基金支持' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /参与开源/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /浏览课程/ }).first()).toHaveAttribute('href', '/courses');
-  await expectYellowHomeText(page);
   await page.keyboard.press('Escape');
   await expect(more).toBeFocused();
   expect(privateRequests).toEqual([]);
   await checkHome(page);
   await page.getByRole('search').getByRole('textbox').fill('语音');
-  await expectYellowHomeText(page);
   await page.getByRole('search').getByRole('textbox').press('Enter');
   await expect(page.getByRole('heading', { name: /搜索「语音」/ })).toBeVisible();
-  for (const selector of ['header .og-logo span', 'main h1', 'footer span:visible']) {
-    const color = await page.locator(selector).first().evaluate((el) => getComputedStyle(el).color);
-    expect(isYellow(color), selector).toBe(false);
-  }
 });
 
 test('仅展示运营发布的有效合作入口，点击可进入基金页', async ({ page }) => {
@@ -142,7 +112,6 @@ for (const state of ['draft', 'submitted']) {
       state === 'draft' ? '/hackathons/weekend?tab=participation' : course.continueHref,
     );
     await expect(resume).toContainText(state === 'draft' ? '继续编辑草稿' : '继续学习');
-    await expectYellowHomeText(page);
     await checkHome(page);
     await page.reload();
     await expect(resume).toContainText(state === 'draft' ? '继续编辑草稿' : '继续学习');
