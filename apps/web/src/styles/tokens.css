@@ -26,6 +26,11 @@
   --gravity-ink: var(--neutral-900);
   --gravity-muted: var(--neutral-500);
   --gravity-line: var(--neutral-200);
+  /* Use the brighter display shade only for large type on light surfaces. */
+  --home-yellow-display: #9b8500;
+  --home-yellow: #807000;
+  --home-yellow-strong: #706000;
+  --home-yellow-on-dark: #ffeb46;
   --gravity-header: 84px;
   --gravity-wash: radial-gradient(ellipse at 69% 0%, rgb(var(--brand-100-rgb) / .82), transparent 60%),
     linear-gradient(var(--neutral-0), var(--neutral-50));

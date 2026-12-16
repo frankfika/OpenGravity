@@ -1,9 +1,11 @@
 .og-home {
+  --gravity-muted: var(--home-yellow);
   background: var(--neutral-0);
-  color: var(--gravity-ink);
+  color: var(--home-yellow);
   min-height: calc(100svh - var(--gravity-header));
 }
 .og-hero {
+  --gravity-muted: var(--home-yellow-strong);
   position: relative; isolation: isolate; overflow: hidden;
   min-height: clamp(340px,45vh,440px);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -30,6 +32,7 @@
   font-size: clamp(40px,4.1vw,62px); letter-spacing: -.055em; font-weight: 650; line-height: 1.26;
   margin: 0 0 34px; text-align: center; overflow-wrap: anywhere; max-width: 80%;
 }
+.og-hero > h1 { color: var(--home-yellow-display); }
 .og-input {
   display: flex; align-items: center; gap: 15px; width: min(700px,100%);
   padding: 14px 15px 14px 24px; border-radius: 25px; background: white;
@@ -48,15 +51,19 @@
 .og-hints > *, .og-heading a, .og-resume b, .og-project > span, .og-project b {
   display: inline-flex; align-items: center; gap: 5px; min-height: 44px;
 }
-.og-hints > *:hover, .og-heading a:hover, .og-event:hover { color: var(--gravity); }
+.og-event:hover { color: var(--gravity); }
+.og-home .og-event:hover { color: var(--home-yellow-strong); }
+.og-hints > *:hover, .og-heading a:hover, .og-home .og-event:hover strong, .og-project:hover b {
+  text-decoration: underline; text-underline-offset: 3px;
+}
 .og-personal { width: min(700px,100%); text-align: center; font-size: 14px; color: var(--gravity-muted); margin-bottom: 20px; }
-.og-personal h1 { font-size: clamp(24px,3vw,38px); color: var(--gravity-ink); max-width: 100%; margin: 0 0 18px; }
+.og-personal h1 { font-size: clamp(24px,3vw,38px); max-width: 100%; margin: 0 0 18px; }
 .og-resume {
   display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px;
-  background: var(--brand-700); border-radius: 18px; color: white; text-align: left;
+  background: var(--brand-700); border-radius: 18px; color: var(--home-yellow-on-dark); text-align: left;
 }
 .og-resume strong, .og-resume small { display: block; overflow-wrap: anywhere; }
-.og-resume small { color: #e1dcff; margin-top: 2px; }
+.og-resume small { margin-top: 2px; }
 .og-resume b { flex: none; font-weight: 550; }
 .og-resume:hover b { text-decoration: underline; }
 .og-personal button { margin-top: 8px; text-decoration: underline; }
@@ -69,18 +76,18 @@
 .og-heading h2 { font-size: 22px; font-weight: 620; letter-spacing: -.04em; }
 .og-heading a { color: var(--gravity-muted); font-size: 14px; }
 .og-project {
+  color: var(--home-yellow-strong);
   position: relative; isolation: isolate; overflow: hidden; border-radius: 23px; min-height: 248px;
   padding: 28px 46% 28px 34px; display: flex; align-items: flex-start; flex-direction: column; justify-content: center;
   background: radial-gradient(ellipse at 95% 5%,#d5dcff,transparent 56%),linear-gradient(124deg,#f2efff,#e7e1ff 60%,#d4caff);
 }
-.og-project > span { min-height: 20px; font-size: 13px; color: #6046a9; font-weight: 550; }
+.og-project > span { min-height: 20px; font-size: 13px; font-weight: 550; }
 .og-project h3, .og-project p, .og-event strong, .og-event span small {
   overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 .og-project h3 { text-wrap: balance; font-size: clamp(23px,2.12vw,32px); font-weight: 700; line-height: 1.17; letter-spacing: -.045em; margin: 13px 0 6px; }
-.og-project p { text-wrap: balance; font-size: 15px; color: #5e5975; }
+.og-project p { text-wrap: balance; font-size: 15px; }
 .og-project b { margin-top: 24px; background: white; font-size: 14px; font-weight: 550; padding: 0 18px; border-radius: 24px; }
-.og-project:hover b { color: var(--gravity); }
 .og-project img { position: absolute; right: 1%; width: min(51%,270px); height: auto; top: 52%; transform: translateY(-50%) rotate(-12deg); z-index: -1; }
 .og-event { display: flex; align-items: center; gap: 20px; min-height: 83px; padding: 10px 0; }
 .og-event + .og-event { border-top: 1px solid var(--gravity-line); }

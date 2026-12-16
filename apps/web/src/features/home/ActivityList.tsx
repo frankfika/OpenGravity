@@ -26,7 +26,7 @@ export function HackathonPreview() {
   return feed.length ? (
     <ActivityList feed={feed.slice(0, 3)} now={now} />
   ) : (
-    <Link to="/hackathons" className="text-sm text-neutral-600 underline">
+    <Link to="/hackathons" className="text-sm underline">
       回顾往期黑客松
     </Link>
   );

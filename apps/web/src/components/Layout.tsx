@@ -155,7 +155,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <div
         className={cn(
           'min-h-screen font-sans text-neutral-900',
-          home ? 'bg-neutral-0' : 'bg-neutral-50 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0',
+          home ? 'og-home-layout bg-neutral-0' : 'bg-neutral-50 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0',
         )}
       >
         {/* 跳到主内容: 键盘用户第一个 Tab 即可跳过导航 */}

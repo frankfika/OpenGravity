@@ -39,6 +39,21 @@
   padding: 0 24px; min-height: 44px; font-size: 14px; font-weight: 550; white-space: nowrap;
 }
 .og-login[aria-current], .og-login:hover { background: var(--gravity); }
+
+/* The shared header and footer sit outside the homepage route's main content. */
+.og-home-layout .og-logo { color: var(--home-yellow-display); }
+.og-home-layout .og-nav :is(a, button),
+.og-home-layout > footer,
+.og-home-layout > footer * { color: var(--home-yellow); }
+.og-home-layout .og-nav :is(a, button):hover,
+.og-home-layout > footer a:hover {
+  color: var(--home-yellow-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.og-home-layout .og-login,
+.og-home-layout > a[href="#main-content"]:focus { color: var(--home-yellow-on-dark); }
+
 @media (min-width: 1024px) {
   .og-nav { position: absolute; left: 50%; transform: translateX(-50%); }
 }
