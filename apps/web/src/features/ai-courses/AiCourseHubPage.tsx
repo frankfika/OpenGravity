@@ -12,6 +12,7 @@ import { CourseQuestionComposer } from './CourseQuestionComposer';
 import type { CreateLearningProjectInput } from './aiCourses.types';
 import { trackAiCourseEvent } from './trackAiCourseEvent';
 import { mapAiCourseError } from './aiCourseErrors';
+import { TOPICS_ROOT } from '../topics/topicWorkUtils';
 
 const statusLabel: Record<LearningProjectListItem['status'], string> = {
   planning: '正在设计蓝图',
@@ -172,7 +173,7 @@ export function AiCourseHubPage() {
             <p className="flex items-center gap-2 text-sm font-medium text-neutral-500"><Clock3 className="h-4 w-4" />你的学习空间</p>
             <h2 className="mt-2 text-3xl font-semibold tracking-tight text-neutral-950">{showArchived ? '已归档课程' : '我的 AI 课程'}</h2>
           </div>
-          <div className="flex flex-wrap gap-4"><button type="button" className="min-h-11 rounded-full px-3 text-sm font-semibold text-neutral-700 hover:bg-neutral-100" onClick={() => setShowArchived((value) => !value)}>{showArchived ? '返回进行中课程' : '查看归档'}</button>{!showArchived && <Link to="/ai-courses/new" className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-brand-700 hover:bg-brand-50"><Plus className="h-4 w-4" /> 新建课程</Link>}</div>
+          <div className="flex flex-wrap gap-4"><button type="button" className="min-h-11 rounded-full px-3 text-sm font-semibold text-neutral-700 hover:bg-neutral-100" onClick={() => setShowArchived((value) => !value)}>{showArchived ? '返回进行中课程' : '查看归档'}</button>{!showArchived && <Link to="/ai-courses/new" className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-brand-700 hover:bg-brand-50"><Plus className="h-4 w-4" /> 新建课程</Link>}<Link to={TOPICS_ROOT} className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-neutral-700 hover:bg-neutral-100">回到 AI 话题继续创作</Link></div>
         </div>
 
         {projects.isPending ? (

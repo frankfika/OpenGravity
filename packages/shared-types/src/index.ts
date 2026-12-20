@@ -927,3 +927,10 @@ export function registrationContactError(field: { id: string; label: string; typ
 
 export * from './discovery';
 export * from './topics';
+export * from './explainer';
+export type {
+  StudioDeviceCapabilitiesV1,
+  StudioDeviceScope,
+  StudioDeviceSessionV1,
+  StudioWorkReceiptV1,
+} from './studio-device';

@@ -89,8 +89,19 @@ describe('Scion topic boundary', () => {
     await expect(service.create('algo', 'u', input)).rejects.toThrow(ServiceUnavailableException);
     const works = setup([{ ...topic, allowWorks: true, allowQuestions: false }]);
     works.run.mockResolvedValueOnce(info);
-    await expect(works.service.forWorks('algo')).resolves.toMatchObject({ allowWorks: true });
+    await expect(works.service.forWorks('algo')).resolves.toMatchObject({
+      allowWorks: true, workSubmissionsPaused: false,
+    });
     await expect(works.service.create('algo', 'u', input)).rejects.toThrow(ForbiddenException);
+  });
+
+  it('accepts only a boolean submission pause and retains the independent question policy', async () => {
+    const { service, run } = setup([{ ...topic, allowWorks: true, workSubmissionsPaused: true }]);
+    run.mockResolvedValueOnce(info).mockResolvedValueOnce(info).mockResolvedValueOnce(result);
+    await expect(service.forWorks('algo')).resolves.toMatchObject({ workSubmissionsPaused: true });
+    await expect(service.create('algo', 'u', input)).resolves.toMatchObject({ number: 9 });
+    expect(() => setup([{ ...topic, workSubmissionsPaused: 'false' }]).service.list())
+      .toThrow(ServiceUnavailableException);
   });
 
   it('permits free-standing works and several works referencing a single issue', () => {

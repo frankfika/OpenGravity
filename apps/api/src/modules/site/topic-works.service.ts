@@ -1,25 +1,35 @@
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
-  UnauthorizedException,
+  BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException,
+  ServiceUnavailableException, UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
-  topicReview, topicScene, topicSubmission, type TopicSubmission, type TopicWork,
+  topicKey, topicReview, topicScene, topicSubmission, type StudioWorkReceiptV1, type TopicSubmission, type TopicWork,
 } from '@secondplanet/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { TopicsService } from './topics.service';
 
 const playback = z.array(topicScene).min(1).max(20);
 const id = z.string().uuid().regex(/^[0-9a-f-]+$/);
+const receiptRequestId = z.string().length(36).uuid();
 const feedback = z.object({ version: z.number().int().positive().max(2147483647), helpful: z.boolean() }).strict();
-const include = { source: { select: { byline: true } } } as const;
+const takedownBody = z.object({ version: feedback.shape.version, reason: z.string().trim().min(1).max(500) }).strict();
+const include = { source: { select: { byline: true, takenDownAt: true } } } as const;
 type Version = Prisma.TopicWorkVersionGetPayload<{ include: typeof include }>;
 type Binding = Awaited<ReturnType<TopicsService['forWorks']>>;
 const conflict = () => new ConflictException('作品基线已变化，请保留草稿并刷新核对最新版本');
 const mismatch = () => new ConflictException('话题与原仓库不一致，已停止读写');
 const identity = (workId: string, version: number) => ({ workId_version: { workId, version } });
+
+// Acquire the same work row used by review before the transaction's first snapshot read.
+async function lockWork(tx: Prisma.TransactionClient, key: string, workId: string) {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM topic_works WHERE id = ${workId} AND topic_key = ${key} FOR UPDATE
+  `;
+  return rows.length === 1;
+}
 
 function receipt(topicKey: string, row: Version): TopicWork {
   const result = playback.safeParse(row.scenes);
@@ -30,9 +40,9 @@ function receipt(topicKey: string, row: Version): TopicWork {
     status: z.enum(['pending', 'returned', 'failed', 'published']).parse(row.status),
     allowRemix: row.allowRemix,
     ...(row.status !== 'published' && row.reviewNote ? { reviewNote: row.reviewNote } : {}),
-    ...(row.sourceWorkId && row.sourceVersion ? {
+    ...(row.sourceWorkId && row.sourceVersion && row.source?.takenDownAt === null ? {
       derivedFrom: { topicKey, workId: row.sourceWorkId, version: row.sourceVersion },
-      sourceByline: row.source?.byline,
+      sourceByline: row.source.byline,
     } : {}),
   };
 }
@@ -44,7 +54,8 @@ export class TopicWorksService {
   private async binding(key: string): Promise<Binding> {
     const topic = await this.topics.forWorks(key);
     const stored = await this.db.topicSpace.findUnique({ where: { key } });
-    if (stored && (stored.repository !== topic.repository || stored.createdAtMs !== BigInt(topic.createdAtMs))) {
+    if (stored && (stored.key !== key || stored.repository !== topic.repository ||
+        stored.createdAtMs !== BigInt(topic.createdAtMs))) {
       throw mismatch();
     }
     return topic;
@@ -61,7 +72,7 @@ export class TopicWorksService {
     const versions = await this.db.topicWorkVersion.findMany({
       where: {
         OR: works.map(w => ({ workId: w.id, version: view === 'public' ? w.publishedVersion! : w.latestVersion })),
-        ...(view === 'public' ? { status: 'published', publishedAt: { not: null } } : {}),
+        ...(view === 'public' ? { status: 'published', publishedAt: { not: null }, takenDownAt: null } : {}),
         ...(view === 'review' ? { status: { in: ['pending', 'failed'] } } : {}),
       },
       include, orderBy: [{ createdAt: 'desc' }, { workId: 'asc' }],
@@ -78,12 +89,44 @@ export class TopicWorksService {
 
   queue(key: string) { return this.list(key, 'review'); }
 
+  async exactReceipt(key: string, authorId: string, requestId: string): Promise<StudioWorkReceiptV1> {
+    if (!authorId) throw new UnauthorizedException();
+    if (!topicKey.safeParse(key).success || !receiptRequestId.safeParse(requestId).success) {
+      throw new BadRequestException('话题或投稿请求编号格式无效');
+    }
+    try {
+      await this.binding(key);
+      const row = await this.db.topicWorkVersion.findFirst({
+        where: { authorId, requestId, work: { topicKey: key, authorId } },
+        select: {
+          workId: true, version: true, requestId: true, createdAt: true, authorId: true,
+          work: { select: { topicKey: true, authorId: true } },
+        },
+      });
+      // MySQL may match case (or accent) aliases. Only the exact stored identifiers acknowledge delivery.
+      if (!row || row.requestId !== requestId || row.authorId !== authorId ||
+          row.work.authorId !== authorId || row.work.topicKey !== key) {
+        throw new NotFoundException('未查到投稿回执');
+      }
+      return {
+        protocolVersion: 1, topicKey: row.work.topicKey, requestId: row.requestId,
+        workId: row.workId, version: row.version, submittedAt: row.createdAt.toISOString(),
+      };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      // Raw persistence errors can contain query arguments. Keep them out of the exception logger.
+      throw new ServiceUnavailableException('暂时无法查询投稿回执');
+    }
+  }
+
   private async replay(authorId: string, requestId: string, fingerprint: string, key: string) {
     const prior = await this.db.topicWorkVersion.findUnique({
       where: { authorId_requestId: { authorId, requestId } }, include,
     });
     if (!prior) return null;
-    if (prior.fingerprint !== fingerprint) throw new ConflictException('该请求编号已用于不同的投稿');
+    if (prior.authorId !== authorId || prior.requestId !== requestId || prior.fingerprint !== fingerprint) {
+      throw new ConflictException('该请求编号已用于不同的投稿');
+    }
     return receipt(key, prior);
   }
 
@@ -102,6 +145,9 @@ export class TopicWorksService {
     const replay = () => this.replay(authorId, requestId, fingerprint, key);
     const prior = await replay();
     if (prior) return prior;
+    if (topic.workSubmissionsPaused) {
+      throw new ForbiddenException({ code: 'WORK_SUBMISSIONS_PAUSED', message: '这个话题已暂停投稿' });
+    }
 
     // No Scion network calls inside the SQL transaction. A standalone work never creates an Issue.
     if (questionNumbers.length) {
@@ -116,10 +162,10 @@ export class TopicWorksService {
           data: [{ key, repository: topic.repository, createdAtMs: BigInt(topic.createdAtMs) }],
           skipDuplicates: true,
         });
+        await this.checkSource(tx, key, input);
         const space = await tx.topicSpace.findUnique({ where: { key } });
         if (!space || space.key !== key || space.repository !== topic.repository ||
             space.createdAtMs !== BigInt(topic.createdAtMs)) throw mismatch();
-        await this.checkSource(tx, key, input);
         const version = baseVersion + 1;
         if (!baseVersion) {
           await tx.topicWork.create({ data: { id: workId, topicKey: key, authorId, latestVersion: version } });
@@ -159,9 +205,10 @@ export class TopicWorksService {
   private async checkSource(tx: Prisma.TransactionClient, key: string, input: TopicSubmission) {
     if (!input.derivedFrom) return;
     const { workId, version } = input.derivedFrom;
-    const source = await tx.topicWorkVersion.findFirst({
+    const source = await lockWork(tx, key, workId) && await tx.topicWorkVersion.findFirst({
       where: { workId, version, work: { topicKey: key }, status: 'published',
-        publishedAt: { not: null }, allowRemix: true },
+        publishedAt: { not: null }, takenDownAt: null, allowRemix: true },
+      select: { workId: true },
     });
     if (!source) throw new ForbiddenException('只能改编同话题内已发布且允许改编的作品');
   }
@@ -209,11 +256,36 @@ export class TopicWorksService {
     });
   }
 
+  async takedown(key: string, workId: string, actorId: string, raw: unknown): Promise<void> {
+    if (!actorId) throw new UnauthorizedException();
+    const parsed = takedownBody.safeParse(raw);
+    if (!parsed.success || !id.safeParse(workId).success) throw new BadRequestException('请确认下架版本和原因');
+    const { version, reason } = parsed.data;
+    await this.binding(key);
+    await this.db.$transaction(async tx => {
+      if (!await lockWork(tx, key, workId)) throw new NotFoundException('未找到已发布版本');
+      const where = identity(workId, version);
+      const row = await tx.topicWorkVersion.findUnique({
+        where, select: { status: true, publishedAt: true, takenDownAt: true },
+      });
+      if (row?.status !== 'published' || !row.publishedAt) throw new NotFoundException('未找到已发布版本');
+      if (row.takenDownAt) return;
+      await tx.topicWorkVersion.update({ where, data: { takenDownAt: new Date() } });
+      await tx.topicWork.updateMany({
+        where: { id: workId, topicKey: key, publishedVersion: version }, data: { publishedVersion: null },
+      });
+      await tx.auditLog.create({ data: {
+        userId: actorId, action: 'TOPIC_WORK_TAKEDOWN', entity: 'topic_work', entityId: workId,
+        details: JSON.stringify({ version, reason }),
+      } });
+    });
+  }
+
   async helpful(key: string, userId: string) {
     if (!userId) throw new UnauthorizedException();
     await this.binding(key);
     return this.db.topicHelp.findMany({
-      where: { userId, workVersion: { status: 'published', work: { topicKey: key } } },
+      where: { userId, workVersion: { status: 'published', takenDownAt: null, work: { topicKey: key } } },
       select: { workId: true, version: true },
     });
   }
@@ -224,15 +296,18 @@ export class TopicWorksService {
     if (!parsed.success || !id.safeParse(workId).success) throw new BadRequestException('请确认反馈对应的作品版本');
     await this.binding(key);
     const { version, helpful } = parsed.data;
-    const published = await this.db.topicWorkVersion.findFirst({
-      where: { workId, version, status: 'published', publishedAt: { not: null },
-        work: { topicKey: key, publishedVersion: version } },
-      select: { workId: true },
+    return this.db.$transaction(async tx => {
+      if (!await lockWork(tx, key, workId)) throw new NotFoundException('未找到已发布版本');
+      const published = await tx.topicWorkVersion.findFirst({
+        where: { workId, version, status: 'published', publishedAt: { not: null }, takenDownAt: null,
+          work: { topicKey: key, publishedVersion: version } },
+        select: { workId: true },
+      });
+      if (!published) throw new NotFoundException('未找到已发布版本');
+      const data = { workId, version, userId };
+      if (helpful) await tx.topicHelp.createMany({ data: [data], skipDuplicates: true });
+      else await tx.topicHelp.deleteMany({ where: data });
+      return { helpful };
     });
-    if (!published) throw new NotFoundException('未找到已发布版本');
-    const data = { workId, version, userId };
-    if (helpful) await this.db.topicHelp.createMany({ data: [data], skipDuplicates: true });
-    else await this.db.topicHelp.deleteMany({ where: data });
-    return { helpful };
   }
 }

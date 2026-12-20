@@ -77,7 +77,7 @@ async function createFixture() {
 }
 
 function token(user) {
-  return jwt.sign({ sub: user.id, role: user.role }, { expiresIn: '5m' });
+  return jwt.sign({ sub: user.id, email: user.email, role: user.role }, { expiresIn: '5m' });
 }
 
 async function waitForApi() {

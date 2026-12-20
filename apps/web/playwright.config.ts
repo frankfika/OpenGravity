@@ -40,7 +40,8 @@ export default defineConfig({
   //
   // Playwright 的任务编排是 plugin setup(启动并等待 webServer)→ global setup,
   // 所以这里 dev server 一定已就绪。详见 e2e/global-setup.ts。
-  globalSetup: './e2e/global-setup.ts',
+  // The isolated topic suite intercepts all APIs and needs no login warmup.
+  globalSetup: process.env.OG_TOPICS_OFFLINE === '1' ? undefined : './e2e/global-setup.ts',
 
   use: {
     baseURL: 'http://127.0.0.1:5500',

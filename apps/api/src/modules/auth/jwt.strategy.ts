@@ -4,6 +4,9 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 
+// AuthService issues this claim set for all web login providers and refreshes.
+const webAccessClaims = new Set(['sub', 'email', 'role', 'iat', 'exp', 'nbf']);
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
@@ -17,7 +20,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: { sub: string; email: string; role: string }) {
+  async validate(payload: Record<string, unknown>) {
+    if (!payload || typeof payload.sub !== 'string' || !payload.sub.trim() ||
+        typeof payload.email !== 'string' || typeof payload.role !== 'string' ||
+        Object.keys(payload).some(claim => !webAccessClaims.has(claim))) {
+      throw new UnauthorizedException('Invalid web access token');
+    }
     const user = await this.prisma.user.findFirst({
       where: { id: payload.sub, deletedAt: null },
       select: { id: true, email: true, role: true },

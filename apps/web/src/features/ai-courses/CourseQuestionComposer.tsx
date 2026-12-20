@@ -30,13 +30,17 @@ interface Props {
   retryAt?: Date | null;
   onRetryReady?: () => void;
   onSubmit(input: CreateLearningProjectInput): void;
+  // opt-out：来自话题的私人问题交接预填时置 false，
+  // 不读取也不写入共享的 aicourse.draftQuestion 会话草稿。
+  persistDraft?: boolean;
 }
 
 const DRAFT_KEY = 'aicourse.draftQuestion';
 
 // UX-AUDIT-2026-09-11 C-25: 用户写到一半误关页/网络断,刷新后草稿还在。
 // ponytail: 用 sessionStorage(关 tab 自动清)而不是 localStorage,避免跨会话泄漏。
-function loadDraft(initial: string): string {
+function loadDraft(initial: string, persist: boolean): string {
+  if (!persist) return initial;
   try {
     const stored = sessionStorage.getItem(DRAFT_KEY);
     return stored ?? initial;
@@ -54,8 +58,9 @@ export function CourseQuestionComposer({
   retryAt,
   onRetryReady,
   onSubmit,
+  persistDraft = true,
 }: Props) {
-  const [question, setQuestion] = useState(() => loadDraft(initialQuestion));
+  const [question, setQuestion] = useState(() => loadDraft(initialQuestion, persistDraft));
   // UX-AUDIT-2026-09-11 C-23: 用户粘贴超 500 字时,把截掉的字数显示出来
   const [truncatedBy, setTruncatedBy] = useState(0);
   const [goalType, setGoalType] = useState<CreateLearningProjectInput['goalType']>('systematic');
@@ -90,13 +95,14 @@ export function CourseQuestionComposer({
 
   // UX-AUDIT-2026-09-11 C-25: 草稿同步到 sessionStorage,关 tab 自动清。
   useEffect(() => {
+    if (!persistDraft) return;
     try {
       if (question) sessionStorage.setItem(DRAFT_KEY, question);
       else sessionStorage.removeItem(DRAFT_KEY);
     } catch {
       // ignore quota / privacy mode
     }
-  }, [question]);
+  }, [question, persistDraft]);
 
   return (
     <form
@@ -104,7 +110,9 @@ export function CourseQuestionComposer({
         event.preventDefault();
         if (isValid && !submitting) {
           // UX-AUDIT-2026-09-11 C-25: 提交成功 → 清草稿,下次进入是空白。
-          try { sessionStorage.removeItem(DRAFT_KEY); } catch {}
+          if (persistDraft) {
+            try { sessionStorage.removeItem(DRAFT_KEY); } catch {}
+          }
           onSubmit(payload);
         }
       }}

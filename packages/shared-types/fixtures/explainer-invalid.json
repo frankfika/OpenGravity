@@ -1,0 +1,7 @@
+[
+  "{\"format\":\"og-explainer/1\",\"title\":\"甲\",\"\\u0074itle\":\"乙\",\"scenes\":[{\"heading\":\"页\",\"text\":\"内容\"}]}",
+  "{\"format\":\"og-explainer/1\",\"title\":\"甲\",\"scenes\":[{\"heading\":\"页\",\"text\":\"原文\",\"text\":\"替换\"}]}",
+  "{\"format\":\"og-explainer/2\",\"title\":\"甲\",\"scenes\":[{\"heading\":\"页\",\"text\":\"内容\"}]}",
+  "{\"format\":\"og-explainer/1\",\"title\":\"甲\",\"scenes\":[{\"heading\":\"页\",\"text\":\"内容\",\"source\":\"private\"}]}",
+  "{\"format\":\"og-explainer/1\",\"title\":\"甲\",\"scenes\":[{\"heading\":\"页\",\"text\":\"内容\"}],\"confirmPublic\":true}"
+]

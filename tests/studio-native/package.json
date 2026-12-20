@@ -1,0 +1,7 @@
+{
+  "name": "studio-native-test",
+  "private": true,
+  "dependencies": {
+    "oidc-provider": "9.16.2"
+  }
+}

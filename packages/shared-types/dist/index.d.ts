@@ -803,4 +803,6 @@ export declare function registrationContactError(field: {
 }, value: unknown): string | null;
 export * from './discovery';
 export * from './topics';
+export * from './explainer';
+export type { StudioDeviceCapabilitiesV1, StudioDeviceScope, StudioDeviceSessionV1, StudioWorkReceiptV1, } from './studio-device';
 //# sourceMappingURL=index.d.ts.map

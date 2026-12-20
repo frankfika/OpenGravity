@@ -7,13 +7,33 @@ import { aiCoursesApi } from './aiCoursesApi';
 import type { CreateLearningProjectInput } from './aiCourses.types';
 import { aiCourseKeys, learningHomeKeys } from './queryKeys';
 import { mapAiCourseError } from './aiCourseErrors';
+import { peekTopicQuestion, takeTopicQuestion } from './topicQuestion';
 import { Button } from '../../components/ui/Button';
+import { useAuthStore } from '../../stores/authStore';
 
 export function CreateAiCoursePage() {
+  const userId = useAuthStore((state) => state.user?.id);
+  // 整页内容按账号 id 隔离：切换账号立即重置全部本地状态，
+  // 不显示也不写入上个账号的交接问题或表单数据。
+  return <CreateAiCoursePageContent key={userId ?? 'anonymous'} />;
+}
+
+function CreateAiCoursePageContent() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const onboarding = searchParams.get('onboarding') === '1';
+  const user = useAuthStore((state) => state.user);
+  // 话题阅读交接来的私人问题：模块内一次性内存读取，绑定当前账号，
+  // 不进 URL/历史/持久存储；读取后本页以外无法再取。
+  // 初始化只读快照（StrictMode 双调用初始化器也安全，禁止渲染时删除 pending）；
+  // 挂载提交后在 effect 里一次性清除，且仅当 pending 仍是同账号同一条快照时才消耗。
+  const [stagedQuestion] = useState(() => peekTopicQuestion(user?.id));
+  useEffect(() => {
+    if (stagedQuestion && peekTopicQuestion(stagedQuestion.userId) === stagedQuestion) {
+      takeTopicQuestion(stagedQuestion.userId);
+    }
+  }, [stagedQuestion]);
   const createRequest = useRef<{ canonicalInput: string; key: string } | null>(null);
   const [retryAt, setRetryAt] = useState<Date | null>(null);
   const create = useMutation({
@@ -93,8 +113,24 @@ export function CreateAiCoursePage() {
             </div>
           )}
         </div>
+        {stagedQuestion && (
+          <div role="note" className="mb-6 rounded-2xl border border-brand-300/50 bg-brand-50/60 p-4 text-sm text-neutral-800">
+            <p className="font-semibold text-brand-700">来自「{stagedQuestion.topicName}」话题的私人问题</p>
+            <p className="mt-1 leading-6">
+              只根据这个问题规划课程，不携带作品正文或原文。请在下方核对并明确提交后才会创建课程。
+            </p>
+            <Link
+              to={`/labs/topics/${stagedQuestion.topicKey}`}
+              className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline"
+            >
+              回到「{stagedQuestion.topicName}」话题继续创作 →
+            </Link>
+          </div>
+        )}
         <CourseQuestionComposer
-          initialQuestion={searchParams.get('q') ?? ''}
+          key={stagedQuestion ? 'staged-topic-question' : 'default'}
+          initialQuestion={stagedQuestion?.question ?? searchParams.get('q') ?? ''}
+          persistDraft={!stagedQuestion}
           submitting={create.isPending || Boolean(retryAt)}
           error={error?.message ?? null}
           errorActionHref={error?.feedbackHref}

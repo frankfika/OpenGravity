@@ -36,4 +36,24 @@ describe('JwtStrategy', () => {
       strategy.validate({ sub: 'u1', email: 'user@example.com', role: 'student' }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
+
+  it.each([
+    { aud: 'studio' },
+    { scope: 'studio:works:read' },
+    { sessionId: 'device-session' },
+    { purpose: 'oauth-link-state' },
+  ])('rejects non-web claims %j before looking up an account', async extra => {
+    const strategy = new JwtStrategy(config, prisma);
+    await expect(strategy.validate({
+      sub: 'u1', email: 'user@example.com', role: 'admin', ...extra,
+    })).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('requires the web subject before querying Prisma', async () => {
+    const strategy = new JwtStrategy(config, prisma);
+    await expect(strategy.validate({ email: 'user@example.com', role: 'student' }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+  });
 });

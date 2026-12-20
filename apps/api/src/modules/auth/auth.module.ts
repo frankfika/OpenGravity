@@ -13,6 +13,9 @@ import { loadAuthConfig } from './config/auth.config';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordResetService } from './password-reset.service';
 import { SamlTicketService } from './saml-ticket.service';
+import { StudioAccess, StudioMeGuard } from './studio-access';
+import { StudioDevicesController } from './studio-devices.controller';
+import { StudioDevicesService } from './studio-devices.service';
 
 // Security: refuse to boot with a weak or placeholder JWT secret.
 function assertStrongJwtSecret(secret: string | undefined): string {
@@ -64,13 +67,16 @@ function assertStrongJwtSecret(secret: string | undefined): string {
       inject: [ConfigService],
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, StudioDevicesController],
   providers: [
     AuthService,
     JwtStrategy,
     PasswordResetService,
     PrismaService,
     SamlTicketService,
+    StudioDevicesService,
+    StudioAccess,
+    StudioMeGuard,
     {
       // 动态 provider 工厂：按 AUTH_PROVIDERS env 列表构造具体实例
       provide: AUTH_PROVIDERS,
@@ -130,6 +136,6 @@ function assertStrongJwtSecret(secret: string | undefined): string {
       inject: [PrismaService],
     },
   ],
-  exports: [AuthService],
+  exports: [AuthService, StudioAccess],
 })
 export class AuthModule {}

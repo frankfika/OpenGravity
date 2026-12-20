@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useBlocker } from 'react-router-dom';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { ExplainerTransfer } from './ExplainerTransfer';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import {
@@ -26,6 +29,9 @@ interface WorkComposerProps {
   topic: TopicSummary;
   initialDraft: WorkDraft;
   defaultByline: string;
+  myWorks: TopicWork[];
+  dirty: boolean;
+  onEdit: () => void;
   questions: TopicQuestion[];
   questionsError: boolean;
   latestMyWork?: TopicWork;
@@ -38,6 +44,9 @@ export function WorkComposer({
   topic,
   initialDraft,
   defaultByline,
+  myWorks,
+  dirty,
+  onEdit,
   questions,
   questionsError,
   latestMyWork,
@@ -45,6 +54,17 @@ export function WorkComposer({
   onRefreshMine,
   onClose,
 }: WorkComposerProps) {
+  const blocker = useBlocker(dirty);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  const [imported, setImported] = useState(false);
   const [draft, setDraft] = useState<WorkDraft>(initialDraft);
   const [preview, setPreview] = useState<TopicSubmission | null>(null);
   const [confirmedPublic, setConfirmedPublic] = useState(false);
@@ -70,6 +90,7 @@ export function WorkComposer({
   });
 
   function updateDraft(updater: (prev: WorkDraft) => WorkDraft) {
+    onEdit();
     setDraft(prev => ({
       ...updater(prev),
       requestId: crypto.randomUUID(),
@@ -186,6 +207,7 @@ export function WorkComposer({
   }
 
   function startContinueFromReceipt(work: TopicWork) {
+    setImported(false);
     setDraft(createRevisionDraft(work));
     setReceipt(null);
     setPreview(null);
@@ -195,6 +217,7 @@ export function WorkComposer({
   }
 
   function startFreshWork() {
+    setImported(false);
     setDraft(createNewDraft(defaultByline));
     setReceipt(null);
     setPreview(null);
@@ -228,6 +251,9 @@ export function WorkComposer({
       aria-labelledby="work-composer-heading"
       className="og-tile p-5 sm:p-6"
     >
+      <ConfirmDialog open={blocker.state === 'blocked'} title="离开编辑区？"
+        description="未送审的修改会丢失。" confirmText="放弃修改并离开"
+        onClose={() => blocker.reset?.()} onConfirm={() => blocker.proceed?.()} />
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-neutral-200 pb-4">
         <div className="min-w-0">
           <h3 id="work-composer-heading" className="text-lg font-semibold text-neutral-900">
@@ -237,7 +263,7 @@ export function WorkComposer({
             作品为纯文本多页内容，可自由分享，不会自动创建 Scion 问题（Issue）。
           </p>
         </div>
-        <Button variant="ghost" size="sm" onClick={onClose}>
+        <Button variant="ghost" size="sm" disabled={submit.isPending} onClick={onClose}>
           收起编辑区
         </Button>
       </div>
@@ -290,6 +316,7 @@ export function WorkComposer({
           <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm">
             <p className="break-words text-base font-semibold text-neutral-900">{preview.title}</p>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-600">
+              <span>投稿话题「{topic.name}」</span>
               <span>署名：{preview.byline}</span>
               <span>{preview.baseVersion === 0 ? '首次投稿' : `基于 v${preview.baseVersion} 修订`}</span>
               <span>{preview.allowRemix ? '允许他人基于发布版本改编' : '不开放改编'}</span>
@@ -382,6 +409,20 @@ export function WorkComposer({
         </div>
       ) : (
         <div className="mt-4 space-y-5">
+          {draft.mode === 'new' && (
+            <ExplainerTransfer draft={draft} topicName={topic.name} myWorks={myWorks}
+              onImport={({ title, scenes }) => {
+                onEdit();
+                setDraft({ ...createNewDraft(), title, scenes, allowRemix: false });
+                setImported(true);
+                setConfirmedPublic(false);
+                setManualNumber('');
+                setManualNumberError(null);
+                setValidationError(null);
+                submit.reset();
+              }} />
+          )}
+          {imported && <p role="status" className="text-sm text-brand-700">已导入本机讲解，尚未送审。请核对话题「{topic.name}」、署名和关联问题。</p>}
           {draft.derivedFrom && (
             <div className="rounded-xl border border-brand-300 bg-brand-50 px-4 py-3 text-sm text-brand-700">
               <p className="font-semibold">

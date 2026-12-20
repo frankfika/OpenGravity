@@ -41,6 +41,7 @@ import { useLocaleDate } from '../../hooks/useLocaleDate';
 import { api } from '../../lib/api';
 import type { Identity, ProviderInfo } from '../../lib/auth/types';
 import { usePageSettings, useI18n, pickPage } from '../../lib/cms';
+import { StudioDevices } from './StudioDevices';
 
 function providerMetaFromCapabilities(
   providers: ProviderInfo[],
@@ -368,6 +369,10 @@ export function BindingsPage() {
             登录方式由后台认证配置与部署凭据共同决定；未完成凭据配置的方式不会展示。
           </p>
         </section>
+
+        {/* M3 T16: Studio 设备会话管理 — 只读能力 + 列出/撤销, 无创建连接操作 */}
+        {/* key=user.id: 切换账号时整体重建, 旧账号的状态与在途请求立即隔离 */}
+        <StudioDevices key={user.id} />
 
         {/* 安全提示 */}
         <div className="mt-8 p-4 rounded-2xl bg-warning-100 border border-warning-500/30 flex gap-3">

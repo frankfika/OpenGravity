@@ -68,6 +68,7 @@ model User {
   topicWorkVersions          TopicWorkVersion[]
   reviewedTopicWorkVersions  TopicWorkVersion[] @relation("TopicWorkVersionReviewer")
   topicHelps                 TopicHelp[]
+  studioDeviceSessions       StudioDeviceSession[]
 
   @@index([email, deletedAt])
   @@index([role, deletedAt])
@@ -2114,6 +2115,12 @@ model TopicWorkVersion {
   reviewNote      String?   @map("review_note") @db.VarChar(500)
   createdAt       DateTime  @default(now()) @map("created_at")
   publishedAt     DateTime? @map("published_at")
+  // M5 T28: 管理员下架指定版本的时间戳。历史数据保持 NULL, 无回填。
+  // 下架语义: 单件作品的指定版本被管理员下架时, API 须在同一事务内
+  //   1) 写现有 AuditLog 审核日志 (actor, workId, version, reason), 无新权限;
+  //   2) 若该版本是 work.publishedVersion, 移除当前发布指针 (置 NULL), 不回退旧版。
+  // status 与既有审核字段 (reviewerId / reviewNote / publishedAt) 保持不变。
+  takenDownAt     DateTime? @map("taken_down_at")
 
   work     TopicWork          @relation(fields: [workId], references: [id], onDelete: Cascade)
   author   User               @relation(fields: [authorId], references: [id], onDelete: Restrict)
@@ -2142,4 +2149,35 @@ model TopicHelp {
   @@id([workId, version, userId])
   @@index([userId, createdAt])
   @@map("topic_helps")
+}
+
+// ==================== Studio 设备会话 (M3 · T14) ====================
+// 本地绑定表, 默认空, 未接入外部受维护 AS 前不启用会话 (见 docs/STUDIO_DEVICE_AUTH.md)。
+// 授权码/令牌签发、刷新轮换与重放检测、PKCE 均归外部 AS; 本表不持有任何真实 token 或密钥。
+// issuer / subject / sessionId 不存外部明文:
+//   bindingHash = SHA256( 长度前缀编码(issuer) + 长度前缀编码(subject) + 长度前缀编码(sessionId) )
+//   每段按 "<字节长度>:<原始字节>" UTF-8 拼接后整体哈希, 避免分段歧义, 全表唯一。
+model StudioDeviceSession {
+  id            String    @id @default(uuid())
+  userId        String    @map("user_id")
+  // 上述 SHA256 稳定复合标识 (hex 64 字符), 会话查找与撤销的唯一键
+  bindingHash   String    @unique @map("binding_hash") @db.Char(64)
+  deviceName    String    @map("device_name") @db.VarChar(120)
+  // 已授 scope 列表快照 (如 ["studio:self:read","studio:works:read"]), 服务端仍逐次鉴权
+  scopes        Json
+  createdAt     DateTime  @default(now()) @map("created_at")
+  lastUsedAt    DateTime? @map("last_used_at")
+  // 设备会话绝对期限, 刷新不得越过
+  expiresAt     DateTime  @map("expires_at")
+  // 撤销审计: 非空即已撤销, 重复撤销幂等
+  revokedAt     DateTime? @map("revoked_at")
+  revokedReason String?   @map("revoked_reason") @db.VarChar(191)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // 本人有效设备列表: WHERE user_id = ? AND revoked_at IS NULL AND expires_at > now()
+  @@index([userId, revokedAt, expiresAt], map: "studio_device_sessions_user_valid_idx")
+  // 到期扫描 / 清理
+  @@index([expiresAt])
+  @@map("studio_device_sessions")
 }

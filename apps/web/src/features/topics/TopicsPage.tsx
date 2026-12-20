@@ -1,15 +1,25 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, MessagesSquare, ShieldCheck } from 'lucide-react';
-import { topicQuestionTitle, type PublicTopicQuestion, type TopicQuestion, type TopicSummary } from '@secondplanet/shared-types';
+import { ArrowUpRight, BookOpen, MessagesSquare, ShieldCheck } from 'lucide-react';
+import { topicQuestionTitle, type PublicTopicQuestion, type TopicQuestion, type TopicSummary, type TopicWork } from '@secondplanet/shared-types';
 import { Button } from '../../components/ui/Button';
 import { Seo } from '../../components/Seo';
 import { topicsApi } from '../../lib/topicsApi';
 import { useAuthStore } from '../../stores/authStore';
 import { TopicWorksSection } from './TopicWorksSection';
 import { WorkReviewPanel } from './WorkReviewPanel';
-import { TOPICS_ROOT, inputStyle, normalizeText, repoUrl } from './topicWorkUtils';
+import {
+  TOPICS_ROOT,
+  focusTopicWorkButton,
+  inputStyle,
+  normalizeText,
+  publishedTopicWorks,
+  repoUrl,
+  topicWorksQueryOptions,
+  workVersionKey,
+  worksForQuestion,
+} from './topicWorkUtils';
 
 const root = TOPICS_ROOT;
 const normalize = normalizeText;
@@ -25,6 +35,27 @@ function IssueLink({ topic, item }: { topic: TopicSummary; item: TopicQuestion }
       </span>
       <ArrowUpRight className="shrink-0" size={18} aria-label="在 Scion 查看" />
     </a>
+  );
+}
+
+function QuestionWorkLinks({ works }: { works: TopicWork[] }) {
+  if (works.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-1 pb-4">
+      <span className="text-xs text-neutral-600">已有讲解：</span>
+      {works.map(work => (
+        <button
+          key={workVersionKey(work)}
+          type="button"
+          data-question-work={workVersionKey(work)}
+          onClick={() => focusTopicWorkButton(work)}
+          className="inline-flex min-h-9 items-center gap-1 rounded-full border border-neutral-200 bg-neutral-0 px-3 py-1 text-xs font-semibold text-brand-700 hover:border-brand-300 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+        >
+          <BookOpen size={13} aria-hidden="true" />
+          阅读讲解《{work.title}》 · {work.byline}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -130,6 +161,12 @@ function Discussion({ topic }: { topic: TopicSummary }) {
   const questions = query.data?.questions ?? [];
   const matches = questions.filter(item => normalize(item.title).includes(normalize(search)));
 
+  const worksQuery = useQuery(topicWorksQueryOptions(topic.key, worksEnabled && !isReviewView));
+  const publishedWorks = useMemo(
+    () => publishedTopicWorks(worksQuery.data, topic.key),
+    [worksQuery.data, topic.key],
+  );
+
   function openReviewView() {
     const next = new URLSearchParams(searchParams);
     next.set('view', 'review');
@@ -218,7 +255,12 @@ function Discussion({ topic }: { topic: TopicSummary }) {
                     {query.data.hasMore && '仅展示最近 50 条。'}在 Scion 打开问题，查看完整讨论。
                   </p>
                   {!matches.length && <p>{search ? '最近的问题中没有匹配项。' : '还没有公开问题。'}</p>}
-                  {matches.map(item => <IssueLink key={item.number} topic={topic} item={item} />)}
+                  {matches.map(item => (
+                    <div key={item.number}>
+                      <IssueLink topic={topic} item={item} />
+                      <QuestionWorkLinks works={worksForQuestion(publishedWorks, item.number)} />
+                    </div>
+                  ))}
                   <a className="mt-4 inline-block text-sm font-semibold text-brand-700" href={repoUrl(topic.repository) + '/issues'}
                     target="_blank" rel="noopener noreferrer">查看仓库全部讨论 ↗</a>
                 </>

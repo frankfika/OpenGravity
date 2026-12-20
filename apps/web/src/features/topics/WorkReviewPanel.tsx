@@ -5,6 +5,7 @@ import { topicReview, type TopicReview, type TopicSummary, type TopicWork } from
 import { Button } from '../../components/ui/Button';
 import { topicsApi } from '../../lib/topicsApi';
 import { WorkSceneReader } from './WorkSceneReader';
+import { WorkTakedown } from './WorkTakedown';
 import {
   WORK_STATUS_META,
   getApiErrorMessage,
@@ -319,6 +320,8 @@ export function WorkReviewPanel({
           ))}
         </div>
       )}
+
+      <WorkTakedown topic={topic} userId={userId} />
     </section>
   );
 }

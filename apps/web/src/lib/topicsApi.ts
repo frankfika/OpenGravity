@@ -45,6 +45,9 @@ export const topicsApi = {
   async reviewWork(key: string, workId: string, body: TopicReview) {
     return (await api.post<TopicWork>(workPath(key, workId) + '/review', body, { timeout: 15_000 })).data;
   },
+  async takedownWork(key: string, workId: string, body: { version: number; reason: string }) {
+    await api.post<void>(workPath(key, workId) + '/takedown', body, { timeout: 15_000 });
+  },
   async myHelpfulWorks(key: string) {
     return (await api.get<TopicWorkHelpItem[]>(worksPath(key) + '/help', { timeout: 15_000 })).data;
   },

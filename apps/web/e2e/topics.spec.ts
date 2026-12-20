@@ -20,6 +20,8 @@
  *
  * 服务端并发、审核事务、重放与通知由后端另做真实隔离 MySQL 集成测试，本文件不覆盖。
  */
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const TOPICS_BASE = '/api/v1/site/topics';
@@ -147,7 +149,8 @@ const admin: Account = {
   name: '管理员',
   email: 'admin@example.test',
 };
-const ACCOUNTS: Record<string, Account> = { [author.id]: author, [admin.id]: admin };
+const reader: Account = { ...author, id: 'reader-1', name: '小林', email: 'reader@example.test' };
+const ACCOUNTS: Record<string, Account> = { [author.id]: author, [admin.id]: admin, [reader.id]: reader };
 
 function seedQuestions(): Record<string, TopicQuestion[]> {
   return {
@@ -418,6 +421,7 @@ async function installApi(page: Page, options: InstallOptions = {}): Promise<Moc
     if (path.endsWith('/chat/capabilities')) return json(200, { enabled: false });
     if (path.endsWith('/ai-personal-courses/capabilities')) return json(200, { enabled: false });
     if (path.endsWith('/site-settings')) return json(200, {});
+    if (path.endsWith('/footer-columns') || path.endsWith('/top-nav')) return json(200, []);
 
     // ── 话题目录 ─────────────────────────────────────────────────────────
     if (path === TOPICS_BASE) {
@@ -700,7 +704,7 @@ async function installApi(page: Page, options: InstallOptions = {}): Promise<Moc
           return json(400, { message: '退回必须填写原因' });
         }
 
-        const target = state.works.find(w => w.topicKey === key && w.workId === workId);
+        const target = state.works.filter(w => w.topicKey === key && w.workId === workId).at(-1);
         if (!target) return json(404, { message: '作品不存在' });
         if (target.authorId === currentUser.id) {
           return json(403, { message: '不能审核自己提交的作品' });
@@ -1774,3 +1778,281 @@ test.describe('AI 话题 · 作品', () => {
     expect(state.rejected).toEqual([]);
   });
 });
+
+// M1 can run from this repository alone. With OG_STUDIO_ROOT, exercise the
+// local Studio UI and feed its actual browser download to the same flow.
+async function explainerBytes(page: Page) {
+  const fixture = await readFile(new URL('../../../packages/shared-types/fixtures/explainer-v1.json', import.meta.url));
+  const example = JSON.parse(fixture.toString());
+  const studioRoot = process.env.OG_STUDIO_ROOT;
+  if (!studioRoot) return { example, buffer: fixture };
+
+  const studio = await page.context().newPage();
+  const assets = join(studioRoot, 'contracts/studio/assets');
+  const requests: string[] = [];
+  const saved: string[] = [];
+  studio.on('download', d => saved.push(d.suggestedFilename()));
+  await studio.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/studio-test') {
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+        '<main></main><dialog></dialog><div id="toast"></div><button data-action="topicShelf:2">投稿</button>' });
+    }
+    requests.push(url.pathname);
+    if (url.pathname === '/api/topics') {
+      return route.fulfill({ json: [{ id: 'private-id', revision: 8, text: '仅本机的旧稿' }] });
+    }
+    return route.fulfill({ status: 503, json: { error: 'offline' } });
+  });
+  await studio.goto('/studio-test');
+  for (const style of ['style', 'studio']) {
+    await studio.addStyleTag({ path: join(assets, style + '.css') });
+  }
+  for (const script of ['icons', 'app', 'store', 'today']) {
+    await studio.addScriptTag({ path: join(assets, script + '.js') });
+  }
+  await studio.getByText('投稿', { exact: true }).click();
+  await studio.getByText('仅本机的旧稿', { exact: false }).click();
+  await studio.getByRole('button', { name: '复核分享范围' }).click();
+  const start = requests.length;
+  await studio.getByRole('button', { name: '导出讲解' }).click();
+  const dialog = studio.getByRole('dialog', { name: '导出原创讲解' });
+  await expect(dialog.getByLabel('正文')).toHaveValue('仅本机的旧稿');
+  await dialog.getByText('取消').click();
+  await expect(dialog).toHaveCount(0);
+  expect(saved).toEqual([]);
+  await studio.getByRole('button', { name: '导出讲解' }).click();
+  await dialog.getByLabel('讲解标题').fill(example.title);
+  const body = dialog.getByLabel('正文');
+  await body.fill('第一段第二段');
+  await body.press('Home');
+  for (let i = 0; i < 3; i++) await body.press('ArrowRight');
+  await dialog.getByText('从光标处拆页').click();
+  await expect(body.nth(1)).toHaveValue('第二段');
+  await dialog.getByText('上移').nth(1).click();
+  await expect(body.first()).toHaveValue('第二段');
+  await dialog.getByRole('button', { name: '移除', exact: true }).first().click();
+  await expect(body).toHaveValue('第一段');
+  await dialog.getByLabel('小标题').fill(example.scenes[0].heading);
+  await dialog.getByLabel('正文').fill('📚'.repeat(1001));
+  await dialog.getByText('预览导出内容').click();
+  await expect(dialog.getByRole('alert')).toContainText('2000');
+  await expect(dialog.getByLabel('正文')).toHaveValue('📚'.repeat(1001));
+  for (const [i, scene] of example.scenes.entries()) {
+    if (i) await dialog.getByText('添加一页').click();
+    await dialog.getByLabel('小标题').nth(i).fill(scene.heading);
+    await dialog.getByLabel('正文').nth(i).fill(scene.text);
+  }
+  await dialog.getByText('预览导出内容').click();
+  const download = studio.waitForEvent('download');
+  await dialog.getByText('保存 JSON 文件').click();
+  const buffer = await readFile(await (await download).path());
+  expect(JSON.parse(buffer.toString())).toEqual(example);
+  await dialog.getByText('取消').click();
+  await studio.getByText('继续编辑').click();
+  await expect(studio.getByLabel('私人草稿')).toHaveValue('仅本机的旧稿');
+  expect(requests.slice(start)).toEqual([]);
+  await studio.close();
+  return { example, buffer };
+}
+
+test('M1 · Studio 讲解本地预览、退回修订、发布和独立读者反馈', async ({ page }) => {
+  const { example, buffer } = await explainerBytes(page);
+  const works: WorkRecord[] = [];
+  async function visit(user: Account | null) {
+    const actor = await page.context().newPage();
+    const state = await installApi(actor, { works, user });
+    await openTopic(actor, worksTopic);
+    return { actor, state };
+  }
+  const { actor: writer, state } = await visit(author);
+  await writer.getByRole('button', { name: '投稿新作品' }).click();
+  await expect(writer.getByLabel(/#41.*讨论中/)).toBeVisible();
+  await expect(writer.getByText('你还没有在这个话题下投稿作品。')).toBeVisible();
+  await writer.waitForLoadState('networkidle');
+  const before = state.apiCalls.length;
+  await writer.getByLabel('选择讲解文件').setInputFiles({ name: 'draft.json', mimeType: 'application/json', buffer });
+  const preview = writer.getByRole('dialog', { name: /本机预览/ });
+  await expect(preview).toContainText(example.title);
+  await preview.getByRole('button', { name: '下一页' }).click();
+  await expect(preview).toContainText(example.scenes[1].text);
+  expect(await writer.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await preview.getByText('导入为新稿').click();
+  await expect(writer.getByLabel('公开署名')).toHaveValue('');
+  await expect(writer.getByLabel(/允许他人基于/)).not.toBeChecked();
+  await writer.getByRole('link', { name: /全部 AI 话题/ }).click();
+  await writer.getByRole('alertdialog').getByText('取消').click();
+  await expect(writer.getByLabel('作品标题')).toHaveValue(example.title);
+  await writer.getByLabel('公开署名').fill('作者甲');
+  await writer.getByLabel(/#41.*讨论中/).check();
+  const download = writer.waitForEvent('download');
+  await writer.getByText('下载讲解').click();
+  const copy = await readFile(await (await download).path());
+  expect(JSON.parse(copy.toString())).toEqual(example);
+  expect(state.apiCalls.slice(before)).toEqual([]);
+
+  async function submit(version: number) {
+    await writer.getByText('预览投稿内容').click();
+    const confirm = writer.getByRole('button', { name: '确认公开投稿' });
+    await expect(confirm).toBeDisabled();
+    await writer.getByLabel('我已核对以上预览内容，确认公开投稿').check();
+    await confirm.click();
+    await expect(writer.getByRole('region', { name: '投稿回执' })).toContainText('版本 v' + version);
+  }
+  await submit(1);
+  expect(state.workPosts[0].body).toMatchObject({ title: example.title, scenes: example.scenes,
+    byline: '作者甲', questionNumbers: [41], allowRemix: false, baseVersion: 0 });
+  const { actor: guest } = await visit(null);
+  await expect(guest.getByText(/还没有已发布的作品/)).toBeVisible();
+  await expect(guest.getByRole('region', { name: '社区共创作品' }).getByText(example.title)).toHaveCount(0);
+  await expect(guest.getByText(example.scenes[0].text)).toHaveCount(0);
+  await expect(guest.getByRole('link', { name: /登录后投稿或改编/ })).toBeVisible();
+  const { actor: reviewer, state: reviews } = await visit(admin);
+  await reviewer.getByRole('button', { name: '管理员审核入口' }).click();
+  const card = reviewer.locator('article').filter({ hasText: example.title });
+  await card.getByLabel('审核意见（退回时必填）').fill('请补充反例。');
+  await card.getByText('退回修改').click();
+  await expect(reviewer.getByText(/已退回《.*》v1。$/)).toBeVisible();
+  await writer.reload();
+  await expect(writer.getByText('请补充反例。')).toBeVisible();
+  await writer.getByRole('button', { name: '继续修改', exact: true }).click();
+  await expect(writer.getByText('导入讲解')).toHaveCount(0);
+  await writer.getByLabel('场景正文（第 3 页）').fill('反例：移除关键证据，再比较回答。');
+  await submit(2);
+  expect(state.workPosts[1].body.workId).toEqual(state.workPosts[0].body.workId);
+  expect(state.workPosts[1].body.requestId).not.toEqual(state.workPosts[0].body.requestId);
+  await reviewer.reload();
+  await card.getByText('批准发布').click();
+  await expect(reviewer.getByText(/已发布《.*》v2。$/)).toBeVisible();
+  expect(reviews.reviewPosts.map(r => r.body.version)).toEqual([1, 2]);
+  const { actor: visitor, state: feedback } = await visit(reader);
+  const article = visitor.getByRole('article', { name: example.title });
+  await expect(article).toBeVisible();
+  await article.getByRole('button', { name: '下一页' }).click();
+  await article.getByRole('button', { name: '下一页' }).click();
+  await expect(article.getByText('反例：移除关键证据，再比较回答。')).toBeVisible();
+  await article.getByRole('button', { name: '有帮助', exact: true }).click();
+  await expect(article.getByText('已标记有帮助')).toBeVisible();
+  expect(feedback.helpPosts[0]).toMatchObject({ userId: reader.id, body: { version: 2, helpful: true } });
+  expect(state.questionPosts).toEqual([]);
+  expect([...state.rejected, ...reviews.rejected, ...feedback.rejected]).toEqual([]);
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// 回归 · 作品阅读 → 私人学习问题 → 课程工坊交接（T23 / T26）
+// ════════════════════════════════════════════════════════════════════════════
+/**
+ * 覆盖：作品列表只拉一次；私人问题可复制；AI 课程能力关闭时不出现工坊入口；
+ *       能力开启时交接只带问题本身（旧草稿不丢、问题不进 URL / history / 持久存储）；
+ *       点「开始设计课程」之前零生成请求；提交被预算拒绝时只发出一次带问题的请求。
+ *
+ * 隔离：本用例的两条路由在 installApi 之后注册（后注册者优先），只覆盖
+ *       能力开关与建课接口，其余 /api/** 仍由 installApi 应答，绝不落到真实后端；
+ *       clipboard 用 init script 打桩，不申请浏览器权限；全部为合成数据。
+ */
+for (const enabled of [false, true]) {
+  test(`linked work and learning ${enabled} · 作品阅读 → 私人问题 → 课程工坊交接`, async ({ page }) => {
+    const state = await installApi(page, { user: author });
+    // 覆盖 installApi 默认的 { enabled: false }，两条用例分别验证关闭 / 开启。
+    await page.route('**/api/v1/ai-personal-courses/capabilities', route =>
+      route.fulfill({ status: 200, json: { enabled } }),
+    );
+    const bodies: Array<Record<string, unknown>> = [];
+    await page.route('**/api/v1/learning-projects', route => {
+      const request = route.request();
+      let body: Record<string, unknown> = {};
+      try {
+        body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      } catch {
+        body = { __unparsed: request.postData() ?? '' };
+      }
+      bodies.push(body);
+      return route.fulfill({ status: 429, json: { message: '模拟额度不足', code: 'BUDGET_EXCEEDED' } });
+    });
+    await page.addInitScript(() => {
+      sessionStorage.setItem('aicourse.draftQuestion', '原草稿');
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            (window as unknown as { copied?: string }).copied = text;
+          },
+        },
+      });
+    });
+
+    await openTopic(page, worksTopic);
+    const questionWork = page.locator('[data-question-work]').first();
+    await expect(questionWork).toBeVisible();
+    await questionWork.click();
+
+    const active = page.locator('[data-work-id][aria-pressed="true"]');
+    await expect(active).toBeFocused();
+    await expect(active).toContainText('另一位作者的同题讲解');
+    // 作品列表只拉一次：问题列表与作品区共用同一份缓存。
+    expect(state.apiCalls.filter(call => call === `GET ${TOPICS_BASE}/studio/works`)).toHaveLength(1);
+    expect(state.externalCalls).toHaveLength(0);
+    expect(state.workPosts).toHaveLength(0);
+
+    await page.getByRole('button', { name: '整理私人学习问题' }).click();
+    const question = '能举一个解决并行编辑冲突的例子吗？';
+    const form = page.locator('#topic-learning-question');
+    await expect(form).toHaveValue('');
+    await form.fill(question);
+    await page.getByRole('button', { name: '复制问题', exact: true }).click();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { copied?: string }).copied))
+      .toBe(question);
+    // 只复制问题，不触发任何生成。
+    expect(bodies).toHaveLength(0);
+
+    if (enabled) {
+      await page.getByRole('button', { name: '去课程工坊', exact: true }).click();
+      await expect(page).toHaveURL(/\/ai-courses\/new$/);
+      const input = page.locator('#course-question');
+      await expect(input).toHaveValue(question);
+
+      const snapshot = () =>
+        page.evaluate(() => {
+          const dump = (store: Storage) => {
+            const entries: Array<[string, string]> = [];
+            for (let index = 0; index < store.length; index += 1) {
+              const key = store.key(index);
+              if (key !== null) entries.push([key, store.getItem(key) ?? '']);
+            }
+            return entries;
+          };
+          return {
+            draft: sessionStorage.getItem('aicourse.draftQuestion'),
+            stored: JSON.stringify([history.state, dump(sessionStorage), dump(localStorage)]),
+          };
+        });
+
+      const handover = await snapshot();
+      expect(handover.draft, '交接不得覆盖原有会话草稿').toBe('原草稿');
+      expect(handover.stored, '问题不得进入 history / 持久存储').not.toContain(question);
+      expect(page.url(), '问题不得进入 URL').not.toContain(encodeURIComponent(question));
+
+      const submitted = question + ' 请写出步骤。';
+      await input.fill(submitted);
+      // 明确提交前不生成。
+      expect(bodies).toHaveLength(0);
+      await page.getByRole('button', { name: '开始设计课程' }).click();
+      await expect.poll(() => bodies.length).toBe(1);
+      expect(bodies[0]?.question).toBe(submitted);
+      // 只带问题本身，不夹带作品标题 / 正文。
+      expect(JSON.stringify(bodies)).not.toContain('另一位作者');
+      const afterSubmit = await snapshot();
+      expect(afterSubmit.draft, '提交失败后旧草稿仍在').toBe('原草稿');
+      expect(afterSubmit.stored).not.toContain(question);
+      // 预算拒绝不得当成成功：仍停在创建页，问题保留可重试。
+      await expect(page).toHaveURL(/\/ai-courses\/new$/);
+      await expect(input).toHaveValue(submitted);
+    } else {
+      await expect(page.getByText(/AI 课程暂未开放/).first()).toBeVisible();
+      await expect(page.getByRole('button', { name: '去课程工坊' })).toHaveCount(0);
+      expect(bodies).toHaveLength(0);
+    }
+    expect(state.externalCalls).toEqual([]);
+  });
+}

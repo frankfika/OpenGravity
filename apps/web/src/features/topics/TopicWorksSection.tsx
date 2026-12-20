@@ -3,11 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, BookOpen, GitFork, PenSquare, ThumbsUp } from 'lucide-react';
 import type { TopicQuestion, TopicSummary, TopicWork } from '@secondplanet/shared-types';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Button } from '../../components/ui/Button';
 import { topicsApi, type TopicWorkHelpItem } from '../../lib/topicsApi';
 import type { AuthUser } from '../../stores/authStore';
 import { WorkComposer } from './WorkComposer';
 import { WorkSceneReader } from './WorkSceneReader';
+import { TopicLearning } from './TopicLearning';
 import {
   TOPICS_ROOT,
   WORK_STATUS_META,
@@ -16,6 +18,8 @@ import {
   createRevisionDraft,
   getApiErrorMessage,
   repoUrl,
+  topicWorksQueryOptions,
+  workButtonId,
   workVersionKey,
   type WorkDraft,
 } from './topicWorkUtils';
@@ -47,6 +51,8 @@ function TopicWorksInner({
   const client = useQueryClient();
   const [selectedWorkId, setSelectedWorkId] = useState<string | null>(null);
   const [composerSession, setComposerSession] = useState<{ id: number; draft: WorkDraft } | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<WorkDraft | null | undefined>();
   const [previewMyWorkId, setPreviewMyWorkId] = useState<string | null>(null);
   const [helpError, setHelpError] = useState<{ key: string; message: string } | null>(null);
 
@@ -116,11 +122,18 @@ function TopicWorksInner({
 
   const myWorks = myWorksQuery.data ?? [];
 
-  function openComposer(draft: WorkDraft) {
-    setComposerSession(prev => ({ id: (prev?.id ?? 0) + 1, draft }));
+  function replaceComposer(draft: WorkDraft | null) {
+    setDirty(false);
+    setComposerSession(prev => draft ? { id: (prev?.id ?? 0) + 1, draft } : null);
+  }
+
+  function openComposer(draft: WorkDraft | null) {
+    if (dirty) setPendingDraft(draft);
+    else replaceComposer(draft);
   }
 
   function handleSubmitted(work: TopicWork) {
+    setDirty(false);
     if (user) {
       void client.invalidateQueries({ queryKey: ['topic-works-mine', topic.key, user.id] });
       if (user.role === 'admin') {
@@ -147,7 +160,7 @@ function TopicWorksInner({
             社区共创作品
           </h2>
           <p className="mt-1 text-sm text-neutral-600">
-            阅读社区纯文本讲解作品，或投稿与改编作品；支持同题多作品自由分享。
+            阅读社区讲解，也可以直接写新作，或在「投稿新作品」中导入 OpenGravity Studio 讲解。
           </p>
         </div>
         {user ? (
@@ -167,18 +180,24 @@ function TopicWorksInner({
         )}
       </div>
 
+      <ConfirmDialog open={pendingDraft !== undefined} title="放弃当前草稿？"
+        description="尚未送审的修改会丢失。" confirmText="放弃修改"
+        onClose={() => setPendingDraft(undefined)} onConfirm={() => replaceComposer(pendingDraft ?? null)} />
       {composerSession && user && (
         <WorkComposer
           key={composerSession.id}
           topic={topic}
           initialDraft={composerSession.draft}
           defaultByline={user.name}
+          myWorks={myWorks}
+          dirty={dirty}
+          onEdit={() => setDirty(true)}
           questions={questions}
           questionsError={questionsError}
           latestMyWork={latestMyWorkForComposer}
           onSubmitted={handleSubmitted}
           onRefreshMine={() => void myWorksQuery.refetch()}
-          onClose={() => setComposerSession(null)}
+          onClose={() => openComposer(null)}
         />
       )}
 
@@ -209,6 +228,9 @@ function TopicWorksInner({
                   <li key={workVersionKey(work)}>
                     <button
                       type="button"
+                      id={workButtonId(work)}
+                      data-work-id={work.workId}
+                      data-work-version={work.version}
                       aria-pressed={isSelected}
                       onClick={() => setSelectedWorkId(work.workId)}
                       className={`w-full rounded-2xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
@@ -377,6 +399,8 @@ function TopicWorksInner({
                   )
                 )}
               </div>
+
+              <TopicLearning topic={topic} user={user} loginUrl={loginUrl} />
             </article>
           ) : !worksPending && !worksError ? (
             <div className="og-tile p-6 text-sm text-neutral-600">
@@ -503,11 +527,7 @@ function TopicWorksInner({
 }
 
 export function TopicWorksSection({ topic, user, questions, questionsError }: TopicWorksSectionProps) {
-  const worksQuery = useQuery({
-    queryKey: ['topic-works', topic.key],
-    queryFn: () => topicsApi.works(topic.key),
-    retry: false,
-  });
+  const worksQuery = useQuery(topicWorksQueryOptions(topic.key, true));
 
   return (
     <TopicWorksInner

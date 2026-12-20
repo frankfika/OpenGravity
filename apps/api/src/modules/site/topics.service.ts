@@ -17,6 +17,7 @@ const binding = z.object({
   createdAtMs: z.number().int().positive().safe(),
   allowQuestions: z.boolean().default(false),
   allowWorks: z.boolean().default(false),
+  workSubmissionsPaused: z.boolean().default(false),
 }).strict();
 type Binding = z.infer<typeof binding>;
 const issue = z.object({

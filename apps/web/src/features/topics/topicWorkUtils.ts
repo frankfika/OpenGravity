@@ -1,4 +1,5 @@
 import { topicScene, type TopicScene, type TopicSubmission, type TopicWork } from '@secondplanet/shared-types';
+import { topicsApi } from '../../lib/topicsApi';
 
 export const TOPICS_ROOT = '/labs/topics';
 
@@ -183,3 +184,42 @@ export function buildSubmissionPayload(draft: WorkDraft): TopicSubmission {
 
 export const workVersionKey = (work: Pick<TopicWork, 'workId' | 'version'>) =>
   `${work.workId}@${work.version}`;
+
+// Shared by the question list and TopicWorksSection so both reuse one cache entry.
+export function topicWorksQueryOptions(topicKey: string, enabled: boolean) {
+  return {
+    queryKey: ['topic-works', topicKey] as const,
+    queryFn: () => topicsApi.works(topicKey),
+    enabled,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
+  } as const;
+}
+
+// Current published version per workId, scoped to this topic and playable scenes.
+export function publishedTopicWorks(works: TopicWork[] | undefined, topicKey: string): TopicWork[] {
+  const byId = new Map<string, TopicWork>();
+  for (const work of works ?? []) {
+    if (work.topicKey !== topicKey || work.status !== 'published') continue;
+    if (!validateWorkScenes(work.scenes).valid) continue;
+    const prev = byId.get(work.workId);
+    if (!prev || work.version > prev.version) byId.set(work.workId, work);
+  }
+  return [...byId.values()];
+}
+
+export const worksForQuestion = (works: TopicWork[], questionNumber: number) =>
+  works.filter(work => work.questionNumbers.includes(questionNumber));
+
+export const workButtonId = (work: Pick<TopicWork, 'workId' | 'version'>) =>
+  `topic-work-btn-${workVersionKey(work)}`;
+
+export function focusTopicWorkButton(work: Pick<TopicWork, 'workId' | 'version'>): void {
+  const el = document.getElementById(workButtonId(work));
+  if (!el) return;
+  el.click();
+  el.focus({ preventScroll: true });
+  el.scrollIntoView?.({ block: 'center' });
+}

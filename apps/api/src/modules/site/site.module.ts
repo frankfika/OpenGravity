@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
+import { StudioWorksController } from './studio-works.controller';
 import { SiteController } from './site.controller';
 import { SiteService } from './site.service';
 import { TopicsController } from './topics.controller';
@@ -9,7 +11,8 @@ import { TopicWorksService } from './topic-works.service';
 import { TopicWorksController } from './topic-works.controller';
 
 @Module({
-  controllers: [SiteController, TopicsController, TopicWorksController],
+  imports: [AuthModule],
+  controllers: [SiteController, TopicsController, TopicWorksController, StudioWorksController],
   providers: [SiteService, TopicsService, TopicScionClient, TopicWorksService],
   exports: [SiteService, TopicWorksService],
 })

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import type { TopicQuestion, TopicSummary, TopicWork } from '@secondplanet/shared-types';
@@ -8,6 +8,12 @@ import { topicsApi } from '../../lib/topicsApi';
 import api from '../../lib/api';
 import { useAuthStore } from '../../stores/authStore';
 import TopicsPage from './TopicsPage';
+
+// MemoryRouter has no data-router navigation blocker. Exercise it in Playwright.
+vi.mock('react-router-dom', async importOriginal => ({
+  ...await importOriginal<typeof import('react-router-dom')>(),
+  useBlocker: () => ({ state: 'unblocked' }),
+}));
 
 vi.mock('../../lib/topicsApi', () => ({
   topicsApi: {
@@ -115,6 +121,48 @@ describe('话题共创作品工作流 (#24/#27)', () => {
     vi.mocked(topicsApi.myHelpfulWorks).mockResolvedValue([]);
   });
 
+  it('keeps the original on rejection or cancellation, then imports as an unconfirmed new work', async () => {
+    vi.mocked(topicsApi.myWorks).mockResolvedValue([publishedWorkA]);
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: '投稿新作品' }));
+    const title = screen.getByLabelText('作品标题');
+    fireEvent.change(title, { target: { value: '我的旧稿' } });
+    const linked = await screen.findByRole('checkbox', { name: /#108.*讨论已结束/ });
+    fireEvent.click(linked);
+    const file = { format: 'og-explainer/1', title: publishedWorkA.title, scenes: publishedWorkA.scenes };
+    const upload = (bytes: Uint8Array, size = bytes.length) => {
+      const arrayBuffer = vi.fn().mockResolvedValue(bytes.buffer);
+      fireEvent.change(screen.getByLabelText('选择讲解文件'), { target: { files: [{ size, arrayBuffer }] } });
+      return arrayBuffer;
+    };
+    const encoded = new TextEncoder().encode(JSON.stringify(file));
+    expect(upload(encoded, 262145)).not.toHaveBeenCalled();
+    expect(screen.getByText(/文件超过 256/)).toBeVisible();
+    upload(new Uint8Array([0xff]));
+    expect(await screen.findByText(/UTF-8 编码/)).toBeVisible();
+    upload(new TextEncoder().encode(JSON.stringify({ ...file, byline: '伪造' })));
+    expect(await screen.findByText(/额外字段/)).toBeVisible();
+    upload(encoded);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/已有同名/)).toBeVisible();
+    expect(dialog.querySelector('img')).toBeNull();
+    fireEvent.click(within(dialog).getByText('取消导入'));
+    expect(title).toHaveValue('我的旧稿');
+    expect(linked).toBeChecked();
+    upload(encoded);
+    fireEvent.click(await screen.findByText('替换草稿并编辑'));
+    expect(title).toHaveValue(file.title);
+    expect(linked).not.toBeChecked();
+    expect(screen.getByLabelText('公开署名')).toHaveValue('');
+    expect(screen.getByLabelText(/允许他人基于/)).not.toBeChecked();
+    expect(screen.getByLabelText('场景正文（第 2 页）')).toHaveValue(file.scenes[1].text);
+    expect(topicsApi.submitWork).not.toHaveBeenCalled();
+    expect(topicsApi.create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('收起编辑区'));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByText('取消'));
+    expect(title).toHaveValue(file.title);
+  });
+
   it('only enables works when TopicSummary.allowWorks === true', async () => {
     vi.mocked(topicsApi.list).mockResolvedValue([
       { ...topicWithWorks, allowWorks: false },
@@ -126,6 +174,98 @@ describe('话题共创作品工作流 (#24/#27)', () => {
     expect(topicsApi.myWorks).not.toHaveBeenCalled();
     expect(topicsApi.myHelpfulWorks).not.toHaveBeenCalled();
     expect(topicsApi.reviewWorks).not.toHaveBeenCalled();
+  });
+
+  it('links each question to its matching published explanations and reads them in place', async () => {
+    mount();
+    const questionsRegion = await screen.findByRole('region', { name: '大家在问' });
+    const readBtn = await within(questionsRegion).findByRole('button', {
+      name: '阅读讲解《一页看懂并行工作区》 · 陈放',
+    });
+
+    // The button sits beside question #108; the open question without a matching work has none,
+    // and the standalone work is never attached to a question row.
+    const issue108 = within(questionsRegion).getByText('如何并行编辑？').closest('a')!;
+    expect(issue108.parentElement).toContainElement(readBtn);
+    const issue112 = within(questionsRegion).getByText('冲突提示怎么理解？').closest('a')!;
+    expect(within(issue112.parentElement as HTMLElement).queryByRole('button', { name: /阅读讲解/ })).toBeNull();
+    expect(within(questionsRegion).queryByRole('button', { name: /独立分享/ })).toBeNull();
+
+    // Clicking switches the existing reading experience to work A and moves focus to its list button
+    fireEvent.click(readBtn);
+    const worksList = screen.getByRole('list', { name: '已发布作品列表' });
+    const listBtnA = within(worksList).getByRole('button', { name: /一页看懂并行工作区/ });
+    expect(listBtnA).toHaveAttribute('aria-pressed', 'true');
+    expect(listBtnA).toHaveAttribute('id', `topic-work-btn-${WORK_A_ID}@2`);
+    expect(listBtnA).toHaveFocus();
+    expect(screen.getByText('第一页：创建工作区')).toBeInTheDocument();
+
+    // After switching to another work, the question link brings the reader back to work A
+    fireEvent.click(within(worksList).getByRole('button', { name: /独立分享：极简命令备忘/ }));
+    expect(screen.getByText('速查表')).toBeInTheDocument();
+    fireEvent.click(readBtn);
+    expect(screen.getByText('第一页：创建工作区')).toBeInTheDocument();
+    expect(within(worksList).getByRole('button', { name: /一页看懂并行工作区/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('offers only the current published version of valid same-topic works beside a question', async () => {
+    const staleVersion: TopicWork = { ...publishedWorkA, version: 1, title: '旧版并行讲解' };
+    const otherTopicWork: TopicWork = {
+      ...publishedWorkA,
+      workId: WORK_B_ID,
+      topicKey: 'agents',
+      title: '别的话题同号讲解',
+    };
+    const unpublished: TopicWork = {
+      ...publishedWorkA,
+      workId: WORK_MINE_ID,
+      status: 'pending',
+      title: '未发布讲解',
+    };
+    const broken: TopicWork = {
+      ...publishedWorkA,
+      workId: WORK_PENDING_ID,
+      scenes: [],
+      title: '场景损坏讲解',
+    };
+    vi.mocked(topicsApi.works).mockResolvedValue([
+      publishedWorkA,
+      staleVersion,
+      otherTopicWork,
+      unpublished,
+      broken,
+    ]);
+    mount();
+    const questionsRegion = await screen.findByRole('region', { name: '大家在问' });
+    expect(
+      await within(questionsRegion).findByRole('button', { name: /阅读讲解《一页看懂并行工作区》/ }),
+    ).toBeInTheDocument();
+    expect(within(questionsRegion).queryByRole('button', { name: /旧版并行讲解/ })).toBeNull();
+    expect(within(questionsRegion).queryByRole('button', { name: /别的话题同号讲解/ })).toBeNull();
+    expect(within(questionsRegion).queryByRole('button', { name: /未发布讲解/ })).toBeNull();
+    expect(within(questionsRegion).queryByRole('button', { name: /场景损坏讲解/ })).toBeNull();
+  });
+
+  it('drops the old selection and question links when the work is unpublished on refetch', async () => {
+    mount();
+    const questionsRegion = await screen.findByRole('region', { name: '大家在问' });
+    fireEvent.click(
+      await within(questionsRegion).findByRole('button', { name: /阅读讲解《一页看懂并行工作区》/ }),
+    );
+    expect(screen.getByText('第一页：创建工作区')).toBeInTheDocument();
+
+    // The work is taken down; the shared works query refetches on window focus (gcTime/staleTime 0)
+    vi.mocked(topicsApi.works).mockResolvedValue([publishedWorkB]);
+    act(() => focusManager.setFocused(true));
+    try {
+      await waitFor(() => expect(screen.getByText('速查表')).toBeInTheDocument());
+      expect(screen.queryByText('第一页：创建工作区')).toBeNull();
+      expect(
+        within(screen.getByRole('region', { name: '大家在问' })).queryByRole('button', { name: /阅读讲解/ }),
+      ).toBeNull();
+    } finally {
+      act(() => focusManager.setFocused(undefined));
+    }
   });
 
   it('supports public plain-text reading, switching multiple works, prev/next & keyboard paging, and visitor login links', async () => {
@@ -223,7 +363,7 @@ describe('话题共创作品工作流 (#24/#27)', () => {
     expect(await screen.findByRole('button', { name: '已标记有帮助' })).toHaveAttribute('aria-pressed', 'true');
 
     // Switch back to WORK_A: first click fails -> retry succeeds and updates cache
-    fireEvent.click(screen.getByRole('button', { name: /一页看懂并行工作区/ }));
+    fireEvent.click(within(screen.getByRole('list', { name: '已发布作品列表' })).getByRole('button', { name: /一页看懂并行工作区/ }));
     fireEvent.click(screen.getByRole('button', { name: '有帮助' }));
     expect(await screen.findByText(/toggle network failure/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '有帮助' })).toHaveAttribute('aria-pressed', 'false');
