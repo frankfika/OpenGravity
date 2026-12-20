@@ -27,6 +27,7 @@ import {
   CheckCircle2 as CheckIcon,
   Clock3,
   MessageSquare,
+  PenLine,
 } from 'lucide-react';
 import api from '../../lib/api';
 import { progressApi } from '../../lib/progressApi';
@@ -45,6 +46,7 @@ import { extractErrorMessage } from '../../lib/apiError';
 import { buildCompletionCelebration, type CompletionReward } from '../../lib/progressCelebration';
 import { PracticeSubmissionForm } from './PracticeSubmissionForm';
 import type { PracticeCompletion, PracticeProject } from '@secondplanet/shared-types';
+import type { CreatePageState } from '../topics/CreatePage';
 
 interface CourseInstructorLink {
   id: string;
@@ -536,6 +538,18 @@ export function CourseDetailPage() {
                     <ArrowRight className="w-4 h-4" />
                   </Link>
                 )}
+              </div>
+
+              {/* 次要入口：去创作页写讲解（不影响报名 / 学习主流程） */}
+              <div className="mt-3">
+                <Link
+                  to="/create"
+                  state={{ createSource: { type: 'course', title: course.title } } satisfies CreatePageState}
+                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-700 transition-colors hover:text-brand-900"
+                >
+                  <PenLine className="w-4 h-4" aria-hidden="true" />
+                  为这门课程创作讲解
+                </Link>
               </div>
             </div>
           </div>

@@ -7,6 +7,12 @@
 
 > **单仓单产品**：本仓库包含 OpenGravity 平台的全部能力 —— 组织治理、高级身份、AI 成本控制、高可用运维、企业白标和商业支持。不再单独发布 Community Edition；原公开的 AGPL-3.0 仓库已归档，历史已合并入本仓库。详细规则见 [产品策略](./docs/PRODUCT_STRATEGY.md)。
 
+**网页版**　从首页搜索和发现内容，进入「课程」`/courses` 或「黑客松」`/hackathons`，在「我的学习」`/dashboard` 查看进度。
+
+**创作讲解**　本分支正在开发常规导航入口「创作」`/create`，尚未上线。按此设计，访客也可手写、编辑多页讲解，或导入文件逐页预览。即使没有话题，也可下载 `og-explainer/1` 讲解文件。从公开课程或赛事详情开始创作时，只带入公开标题。学习、报名和提交参赛作品仍走原入口。
+
+**本地版 OpenGravity Studio**　可在项目中用 Sip 选材、编辑本机草稿，学习课程和参加赛事时回到浏览器。Studio 与网页版通过用户选定的讲解文件交接，不共享私有资料。投稿流程见[话题说明](./docs/OPEN_GRAVITY_TOPICS.md)。
+
 | 仓库信息 | 值 |
 | --- | --- |
 | Git | `git@github.com:frankfika/OpenGravity.git`（公开可读，专有授权） |

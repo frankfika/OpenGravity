@@ -27,6 +27,7 @@ export function DiscoveryNav({ aiCourses, onAssistant }: { aiCourses: boolean; o
       </NavLink>
       <NavLink to="/courses">课程</NavLink>
       <NavLink to="/hackathons">黑客松</NavLink>
+      <NavLink to="/create">创作</NavLink>
       <div
         className="relative"
         ref={root}
@@ -50,6 +51,9 @@ export function DiscoveryNav({ aiCourses, onAssistant }: { aiCourses: boolean; o
             </Link>
             <Link className="md:hidden" to="/hackathons">
               黑客松
+            </Link>
+            <Link className="md:hidden" to="/create">
+              创作
             </Link>
             <Link to="/degrees">学习路径</Link>
             {aiCourses && <Link to="/ai-courses">AI 私教课</Link>}

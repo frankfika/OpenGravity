@@ -8,14 +8,19 @@ import { useDialogFocus } from '../../components/ui/useDialogFocus';
 import { WorkSceneReader } from './WorkSceneReader';
 import type { WorkDraft } from './topicWorkUtils';
 
+// 导入导出只读写标题与场景，不依赖完整 WorkDraft 的送审字段
+export type TransferDraft = Pick<WorkDraft, 'title' | 'scenes'>;
+
 interface Props {
-  draft: WorkDraft;
+  draft: TransferDraft;
   myWorks: TopicWork[];
   topicName: string;
   onImport: (file: ExplainerFile) => void;
+  // 下载成功后通知外层（例如清除「未导出」离开保护）
+  onExported?: () => void;
 }
 
-function encodeDraft({ title, scenes }: WorkDraft) {
+function encodeDraft({ title, scenes }: TransferDraft) {
   // Only the original text may cross devices. Never serialize the full draft.
   const file: ExplainerFile = {
     format: 'og-explainer/1', title,
@@ -24,7 +29,7 @@ function encodeDraft({ title, scenes }: WorkDraft) {
   return new Blob([JSON.stringify(validateExplainer(file), null, 2)], { type: 'application/json' });
 }
 
-export function ExplainerTransfer({ draft, myWorks, topicName, onImport }: Props) {
+export function ExplainerTransfer({ draft, myWorks, topicName, onImport, onExported }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const [reading, setReading] = useState(false);
@@ -63,6 +68,7 @@ export function ExplainerTransfer({ draft, myWorks, topicName, onImport }: Props
       link.download = 'OpenGravity.explainer.json';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      onExported?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : '下载失败，草稿已保留。');
     }

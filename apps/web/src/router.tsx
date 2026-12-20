@@ -17,6 +17,7 @@ import { AiCourseCapabilityGuard } from './features/ai-courses/aiCourseCapabilit
 // ──────────────────────────────────────────────────────────────────────
 const BindingsPage = lazy(() => import('./features/auth/BindingsPage').then(m => ({ default: m.BindingsPage })));
 const TopicsPage = lazy(() => import('./features/topics/TopicsPage'));
+const CreatePage = lazy(() => import('./features/topics/CreatePage'));
 const DiscoveryArticlePage = lazy(() => import('./features/home/DiscoveryArticlePage'));
 const EventAdminPage = lazy(() => import('./features/admin/DiscoverySettings').then(m => ({default:m.EventAdminPage})));
 const DiscoveryPage = lazy(() => import('./features/home/DiscoveryPage').then(m => ({ default: m.DiscoveryPage })));
@@ -108,6 +109,8 @@ const routes: RouteObject[] = [
     children: [
       { index: true, element: <PublicSuspense><HomePage /></PublicSuspense> },
       { path: 'labs/topics/:key?', element: <PublicSuspense><TopicsPage /></PublicSuspense> },
+      // 公开轻量创作页：本机起草 og-explainer/1 讲解，登录前可用
+      { path: 'create', element: <PublicSuspense><CreatePage /></PublicSuspense> },
       { path: 'discover/:kind/:articleId', element: <PublicSuspense><DiscoveryArticlePage /></PublicSuspense> },
       { path: 'discover/:kind', element: <PublicSuspense><DiscoveryPage /></PublicSuspense> },
       { path: 'courses', element: <PublicSuspense><CourseListPage /></PublicSuspense> },

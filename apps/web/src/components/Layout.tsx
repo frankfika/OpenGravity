@@ -3,7 +3,7 @@ import { DiscoveryNav } from './DiscoveryNav';
 import { BrandContext, useBrandName } from '../lib/brand';
 import './DiscoveryNav.css';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { User as UserIcon, LogOut, Settings, Home, Trophy, BookOpen, Search } from 'lucide-react';
+import { User as UserIcon, LogOut, Settings, Home, Trophy, BookOpen, PenLine, Search } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useAuthStore } from '../stores/authStore';
 import { useAuth } from '../lib/auth/AuthContext';
@@ -155,7 +155,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <div
         className={cn(
           'min-h-screen font-sans text-neutral-900',
-          home ? 'bg-neutral-0' : 'bg-neutral-50 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0',
+          home ? 'bg-neutral-0' : 'bg-neutral-50',
+          // 移动端固定底栏常驻，所有页面预留底部空间
+          'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0',
         )}
       >
         {/* 跳到主内容: 键盘用户第一个 Tab 即可跳过导航 */}
@@ -235,56 +237,57 @@ export function Layout({ children }: { children: React.ReactNode }) {
         )}
 
         <SiteFooter aiCoursesEnabled={aiCoursesEnabled} brand={brand} />
-        {!home && !isActive('/admin') && (
-          <>
-            {showAssistant && <button
-              type="button"
-              onClick={handleOpenWebAssistant}
-              className="fixed right-6 bottom-6 hidden h-11 px-4 items-center justify-center gap-2 rounded-full bg-neutral-0/90 backdrop-blur-xl border border-neutral-200 text-neutral-900 shadow-md transition-colors hover:border-brand-300 md:flex z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
-              aria-label="打开 AI 网页助手"
-              title="AI 网页助手"
-              data-testid="web-assistant-fab"
-            >
-              <span className="w-2.5 h-2.5 rounded-full bg-brand-500" />
-              <span className="text-xs font-medium">AI 助手</span>
-            </button>}
+        {/* 桌面 AI 助手悬浮钮：首页与管理后台隐藏，规则不变 */}
+        {!home && !isActive('/admin') && showAssistant && <button
+          type="button"
+          onClick={handleOpenWebAssistant}
+          className="fixed right-6 bottom-6 hidden h-11 px-4 items-center justify-center gap-2 rounded-full bg-neutral-0/90 backdrop-blur-xl border border-neutral-200 text-neutral-900 shadow-md transition-colors hover:border-brand-300 md:flex z-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+          aria-label="打开 AI 网页助手"
+          title="AI 网页助手"
+          data-testid="web-assistant-fab"
+        >
+          <span className="w-2.5 h-2.5 rounded-full bg-brand-500" />
+          <span className="text-xs font-medium">AI 助手</span>
+        </button>}
 
-            {/* ============================================================
-             * 移动端 bottom tab(< 768px 显示)
-             * 4 宫格:发现 / 黑客松 / 课程 / 我的
-             * 当前路由高亮 #171717 (brutalist 主色)
-             * ============================================================ */}
-            <nav
-              className={cn(
-                'md:hidden fixed bottom-0 inset-x-0 z-50 bg-neutral-0/95 dark:bg-neutral-100/95 backdrop-blur border-t border-neutral-200',
-                // UX-AUDIT-2026-09-11 C-12: WebAssistant 抽屉打开时隐藏 bottom tab，避免
-                // (a) 抽屉下方还能看到 5 宫格形成两层 "AI 高亮" 视觉冗余
-                // (b) mobile bottom sheet 顶部 20vh 透出底层页面
-                isAssistantOpen && 'hidden',
-              )}
-              aria-label="主导航"
-              aria-hidden={isAssistantOpen || undefined}
-            >
-              <div className="grid grid-cols-4 py-2 pb-[env(safe-area-inset-bottom)]">
-                <BottomTabLink to="/" label="发现" icon={Home} active={isActive('/') || isActive('/discover')} />
-                <BottomTabLink
-                  to="/hackathons"
-                  label="黑客松"
-                  icon={Trophy}
-                  active={isActive('/hackathons')}
-                />
-                <BottomTabLink to="/courses" label="课程" icon={BookOpen} active={isActive('/courses')} />
-                <BottomTabLink
-                  to="/dashboard"
-                  label="我的"
-                  icon={UserIcon}
-                  active={
-                    isActive('/profile') || isActive('/dashboard') || isActive('/login') || isActive('/auth')
-                  }
-                />
-              </div>
-            </nav>
-          </>
+        {/* ============================================================
+         * 移动端 bottom tab(< 768px 显示)
+         * 5 宫格:发现 / 黑客松 / 课程 / 创作 / 我的
+         * 当前路由高亮 #171717 (brutalist 主色)
+         * 首页同样常驻,仅管理后台隐藏
+         * ============================================================ */}
+        {!isActive('/admin') && (
+          <nav
+            className={cn(
+              'md:hidden fixed bottom-0 inset-x-0 z-50 bg-neutral-0/95 dark:bg-neutral-100/95 backdrop-blur border-t border-neutral-200',
+              // UX-AUDIT-2026-09-11 C-12: WebAssistant 抽屉打开时隐藏 bottom tab，避免
+              // (a) 抽屉下方还能看到 5 宫格形成两层 "AI 高亮" 视觉冗余
+              // (b) mobile bottom sheet 顶部 20vh 透出底层页面
+              isAssistantOpen && 'hidden',
+            )}
+            aria-label="主导航"
+            aria-hidden={isAssistantOpen || undefined}
+          >
+            <div className="grid grid-cols-5 py-2 pb-[env(safe-area-inset-bottom)]">
+              <BottomTabLink to="/" label="发现" icon={Home} active={isActive('/') || isActive('/discover')} />
+              <BottomTabLink
+                to="/hackathons"
+                label="黑客松"
+                icon={Trophy}
+                active={isActive('/hackathons')}
+              />
+              <BottomTabLink to="/courses" label="课程" icon={BookOpen} active={isActive('/courses')} />
+              <BottomTabLink to="/create" label="创作" icon={PenLine} active={isActive('/create')} />
+              <BottomTabLink
+                to="/dashboard"
+                label="我的"
+                icon={UserIcon}
+                active={
+                  isActive('/profile') || isActive('/dashboard') || isActive('/login') || isActive('/auth')
+                }
+              />
+            </div>
+          </nav>
         )}
         {isAssistantOpen && (
           <Suspense fallback={null}>

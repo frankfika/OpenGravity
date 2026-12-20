@@ -4,7 +4,7 @@ import { formatRegistrationDeadline, isHackathonRegistrationOpen } from './regis
 import { useContext, useEffect, useState } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUpRight, CalendarDays, MapPin, Users, Share2, UserPlus, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CalendarDays, MapPin, PenLine, Users, Share2, UserPlus, X } from 'lucide-react';
 import { hackathonsApi } from '../../lib/hackathonsApi';
 import { AnnouncementList } from './AnnouncementList';
 import { HackathonInviteDrawer } from './HackathonInviteDrawer';
@@ -15,6 +15,7 @@ import {
   resolveHackathonPortraitArtwork,
 } from '../home/WorkspaceCovers';
 import type { HackathonWithDetails } from '@secondplanet/shared-types';
+import type { CreatePageState } from '../topics/CreatePage';
 import { useI18n } from '../../lib/cms';
 import { MarkdownContent } from '../../components/MarkdownContent';
 import { markdownSummary } from '../../lib/markdownSummary';
@@ -336,6 +337,18 @@ export function HackathonDetailPage() {
                   {formatRegistrationDeadline(hackathon)}
                 </p>
               )}
+
+              {/* 次要入口：去创作页写讲解（不影响报名主流程） */}
+              <div className="mt-3 border-t border-neutral-200 pt-3">
+                <Link
+                  to="/create"
+                  state={{ createSource: { type: 'hackathon', title: hackathon.title } } satisfies CreatePageState}
+                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-700 transition-colors hover:text-brand-900"
+                >
+                  <PenLine className="w-4 h-4" aria-hidden="true" />
+                  为这场黑客松创作讲解
+                </Link>
+              </div>
             </aside>
           </div>
 
