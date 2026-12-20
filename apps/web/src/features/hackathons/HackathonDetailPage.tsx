@@ -342,7 +342,7 @@ export function HackathonDetailPage() {
               <div className="mt-3 border-t border-neutral-200 pt-3">
                 <Link
                   to="/create"
-                  state={{ createSource: { type: 'hackathon', title: hackathon.title } } satisfies CreatePageState}
+                  state={{ createSource: { type: 'hackathon', id: hackathon.id, title: hackathon.title } } satisfies CreatePageState}
                   className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-700 transition-colors hover:text-brand-900"
                 >
                   <PenLine className="w-4 h-4" aria-hidden="true" />

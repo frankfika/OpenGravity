@@ -16,6 +16,7 @@ import { Drawer } from '../../components/ui/Drawer';
 import { Button } from '../../components/ui/Button';
 import { extractErrorMessage } from '../../lib/apiError';
 import { participantApi, type ParticipantSubmission, type SubmissionPayload } from './participantApi';
+import { ExplainerSubmissionImport } from './ExplainerSubmissionImport';
 
 const SUBMISSION_STATUS_META: Record<SubmissionStatus, { label: string; className: string }> = {
   draft: { label: '草稿 · 未正式提交', className: 'bg-neutral-200 text-neutral-700' },
@@ -248,7 +249,9 @@ function SubmissionEditor({ submission, saving, onSave, onDownload, config }: {
   onDownload: (submissionId: string, index: number) => void;
   config?: HackathonSubmissionConfig | null;
 }) {
-  const [importing,setImporting]=useState(false);
+  const [editorBusy, setEditorBusy] = useState(false);
+  const [explainerBusy, setExplainerBusy] = useState(false);
+  const importing = editorBusy || explainerBusy;
   const [title, setTitle] = useState(submission?.title ?? '');
   const [description, setDescription] = useState(submission?.description ?? '');
   const [demoUrl, setDemoUrl] = useState(submission?.demoUrl ?? '');
@@ -309,8 +312,21 @@ function SubmissionEditor({ submission, saving, onSave, onDownload, config }: {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5 p-5">
+      {!submission && (
+        <ExplainerSubmissionImport
+          hasContent={!!(title.trim() || description.trim())}
+          maxLength={5000}
+          disabled={saving || editorBusy}
+          onBusyChange={setExplainerBusy}
+          onImport={({ title: nextTitle, description: nextDescription }) => {
+            setTitle(nextTitle);
+            setDescription(nextDescription);
+            setFieldErrors((e) => ({ ...e, title: undefined, description: undefined }));
+          }}
+        />
+      )}
       <EditorInput label="作品标题" required value={title} onChange={(value) => { setTitle(value); setFieldErrors((e) => ({ ...e, title: undefined })); }} maxLength={120} error={fieldErrors.title} />
-      <MarkdownEditor onBusyChange={setImporting} label="作品介绍" required maxLength={5000} value={description} disabled={saving}
+      <MarkdownEditor onBusyChange={setEditorBusy} label="作品介绍" required maxLength={5000} value={description} disabled={saving}
         error={fieldErrors.description} onChange={(value) => {
           setDescription(value);
           setFieldErrors((e) => ({ ...e, description: undefined }));

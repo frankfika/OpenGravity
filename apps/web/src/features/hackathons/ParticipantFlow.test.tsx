@@ -365,6 +365,64 @@ it('clears an existing optional URL explicitly instead of leaving the saved URL 
   })));
 });
 
+describe('explainer import in the new work form', () => {
+  function explainerFile(value: unknown) {
+    const source = JSON.stringify(value);
+    const file = new File([source], 'deck.json', { type: 'application/json' });
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: async () => new TextEncoder().encode(source).buffer,
+    });
+    return file;
+  }
+
+  it('导入只写入本地表单，用户手动另存草稿后才提交，且不携带组队与附件字段', async () => {
+    vi.mocked(hackathonsApi.createSubmission).mockResolvedValue({} as never);
+    renderWithProviders(<SubmissionSection hackathonId="h1" deadline={FUTURE} />);
+    await screen.findByText('还没有参赛作品。');
+    fireEvent.click(screen.getByRole('button', { name: /新建作品/ }));
+
+    fireEvent.change(screen.getByLabelText('选择讲解文件'), {
+      target: {
+        files: [explainerFile({
+          format: 'og-explainer/1',
+          title: '导入的讲解',
+          scenes: [{ heading: '场景一', text: '讲解正文 https://example.com' }],
+        })],
+      },
+    });
+    await screen.findByText('本机预览 · 尚未写入表单');
+    expect(hackathonsApi.createSubmission).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /拥有将其用作参赛材料的权利/ }));
+    fireEvent.click(screen.getByRole('button', { name: '导入到表单' }));
+    expect(screen.getByLabelText(/作品标题/)).toHaveValue('导入的讲解');
+    expect((screen.getByLabelText(/作品介绍/) as HTMLTextAreaElement).value).toContain('```text');
+    expect(hackathonsApi.createSubmission).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+    await waitFor(() =>
+      expect(hackathonsApi.createSubmission).toHaveBeenCalledWith(
+        'h1',
+        expect.objectContaining({ title: '导入的讲解', status: 'draft' }),
+      ),
+    );
+    const payload = vi.mocked(hackathonsApi.createSubmission).mock.calls[0][1];
+    expect(payload.description).toContain('讲解正文');
+    expect(payload).not.toHaveProperty('teamId');
+    expect(payload).not.toHaveProperty('attachments');
+  });
+
+  it('编辑已有作品时不显示讲解导入入口', async () => {
+    vi.mocked(hackathonsApi.getMySubmissions).mockResolvedValue([
+      { id: 's1', title: '草稿', description: 'desc', status: 'draft' },
+    ] as never);
+    renderWithProviders(<SubmissionSection hackathonId="h1" deadline={FUTURE} />);
+    fireEvent.click(await screen.findByRole('button', { name: '继续编辑并提交' }));
+    expect(screen.queryByRole('button', { name: '导入讲解' })).toBeNull();
+    expect(screen.queryByLabelText('选择讲解文件')).toBeNull();
+  });
+});
+
 describe('submission materials use shared links', () => {
   const config = { enabled: true, fields: {
     demoUrl: { enabled: false, required: false }, repoUrl: { enabled: false, required: false },
@@ -380,11 +438,13 @@ describe('submission materials use shared links', () => {
     vi.mocked(hackathonsApi.createSubmission).mockResolvedValue({ id: 's1', status: 'submitted' } as never);
     const { container } = renderWithProviders(<SubmissionSection hackathonId="h1" deadline={FUTURE} submissionConfig={config} />);
     await openEditor();
-    // The only file picker reads a local document into the description, never an attachment.
-    const inputs = container.querySelectorAll('input[type="file"]');
-    expect(inputs).toHaveLength(1);
-    expect(inputs[0]).toHaveAttribute('accept', '.docx,.md,.txt');
-    expect(inputs[0]).not.toHaveAttribute('name');
+    // File pickers only read local documents into the form, never attachments.
+    const docPicker = container.querySelector('input[accept=".docx,.md,.txt"]');
+    const explainerPicker = container.querySelector('input[accept=".json,application/json"]');
+    expect(docPicker).not.toBeNull();
+    expect(explainerPicker).not.toBeNull();
+    expect(docPicker).not.toHaveAttribute('name');
+    expect(explainerPicker).not.toHaveAttribute('name');
     expect(screen.queryByRole('button', {name:'上传图片'})).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '提交作品' }));
     expect(screen.getByRole('alert')).toHaveTextContent('请填写网盘共享链接');

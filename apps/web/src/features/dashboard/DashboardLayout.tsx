@@ -1,15 +1,16 @@
 import { useBrandName } from '../../lib/brand';
 import { Link, Outlet, useParams } from 'react-router-dom';
-import { ArrowLeft, GraduationCap } from 'lucide-react';
+import { ArrowLeft, GraduationCap, PenLine } from 'lucide-react';
 import { Suspense, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { progressApi } from '../../lib/progressApi';
 import { useAuthStore } from '../../stores/authStore';
 import api from '../../lib/api';
+import type { CreatePageState } from '../topics/CreatePage';
 
 export function DashboardLayout() {
   const brand = useBrandName();
-  const params = useParams<{ courseId?: string }>();
+  const params = useParams<{ courseId?: string; lessonId?: string }>();
   const user = useAuthStore((s) => s.user);
 
   const { data: courseFromUrl, error: courseFromUrlError } = useQuery({
@@ -75,6 +76,21 @@ export function DashboardLayout() {
               </div>
             )}
           </div>
+
+          {params.courseId && params.lessonId && (
+            <Link
+              to="/create"
+              state={{
+                createSource: { type: 'lesson', courseId: params.courseId, lessonId: params.lessonId },
+              } satisfies CreatePageState}
+              aria-label="为这个课时创作讲解"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-brand-700 transition-colors hover:text-brand-900"
+            >
+              <PenLine className="w-4 h-4" aria-hidden="true" />
+              <span aria-hidden="true" className="hidden sm:inline">创作讲解</span>
+              <span aria-hidden="true" className="sm:hidden">创作</span>
+            </Link>
+          )}
 
           <Link to="/" className="og-star text-sm font-bold tracking-tight hover:text-brand-700">{brand}</Link>
         </div>

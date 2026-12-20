@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
+import { PenLine } from 'lucide-react';
 import { discoveryEntry, discoveryPath } from '@secondplanet/shared-types';
 import api from '../../lib/api';
 import { markdownSummary } from '../../lib/markdownSummary';
@@ -7,6 +8,7 @@ import { MarkdownContent } from '../../components/MarkdownContent';
 import { Seo } from '../../components/Seo';
 import { categories, expired } from './discovery';
 import { useRegistrationClock } from '../hackathons/useRegistrationClock';
+import type { CreatePageState } from '../topics/CreatePage';
 import './HomePage.css';
 
 export default function DiscoveryArticlePage() {
@@ -79,6 +81,19 @@ export default function DiscoveryArticlePage() {
           <div className="[&>div]:text-base [&>div]:leading-8 [&_img]:my-5">
             <MarkdownContent>{body || row.body}</MarkdownContent>
           </div>
+          {/* 次要入口：去创作页写讲解，只带来源枚举 + 文章 ID + 标题，不抓取仓库 */}
+          <footer className="mt-10 border-t border-neutral-200 pt-5">
+            <Link
+              to="/create"
+              state={
+                { createSource: { type: 'discovery', kind, id: articleId, title: row.title } } satisfies CreatePageState
+              }
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-700 transition-colors hover:text-brand-900"
+            >
+              <PenLine className="w-4 h-4" aria-hidden="true" />
+              为这篇{category}创作讲解
+            </Link>
+          </footer>
         </article>
       )}
     </section>

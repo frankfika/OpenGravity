@@ -270,14 +270,60 @@ test.describe.serial('黑客松学员主链路: 报名 → 提交作品', () => 
       `接口失败清单: ${failures.join(' | ') || '(无)'}`,
     ).toBeVisible({ timeout: 15_000 });
 
+    await page.getByRole('button', { name: /新建作品/ }).click();
+    const editor = page.getByRole('dialog', { name: '新建参赛作品' });
+    const title = editor.getByLabel(/作品标题/);
+    const description = editor.getByLabel(/作品介绍/);
+    const explainer = {
+      format: 'og-explainer/1', title: '我的实践',
+      scenes: [{ heading: '实验环境', text: '样本一' }],
+    };
+
+    // 预览与导入只应在本机完成。拦下作品创建、上传 API、直传 PUT 和文件表单请求。
+    const prematureWrites: string[] = [];
+    const importTraffic = '**/*';
+    await page.route(importTraffic, async (route) => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      const filePost = req.headers()['content-type']?.includes('multipart/form-data');
+      if (req.method() === 'PUT' || (req.method() === 'POST' &&
+        (/\/(submissions|uploads)(\/|$)/.test(path) || filePost))) {
+        prematureWrites.push(`${req.method()} ${path}`);
+        await route.abort();
+        return;
+      }
+      await route.fallback();
+    });
+
+    await editor.getByLabel('选择讲解文件', { exact: true }).setInputFiles({
+      name: 'practice.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(explainer)),
+    });
+    await expect(editor.getByText('本机预览 · 尚未写入表单', { exact: true })).toBeVisible();
+    await expect(title).toHaveValue('');
+    await expect(description).toHaveValue('');
+    const consent = editor.getByRole('checkbox');
+    const applyImport = editor.getByRole('button', { name: '导入到表单', exact: true });
+    await expect(consent).not.toBeChecked();
+    await expect(applyImport).toHaveAttribute('type', 'button');
+    await expect(applyImport).toBeDisabled();
+    expect(prematureWrites, '预览讲解时应无创建或上传请求').toEqual([]);
+
+    await consent.check();
+    await expect(title).toHaveValue('');
+    await expect(description).toHaveValue('');
+    await applyImport.click();
+    await expect(title).toHaveValue(explainer.title);
+    await expect(description).toHaveValue(/实验环境[\s\S]*样本一/);
+
+    await page.getByLabel(/作品标题/).fill(WORK_TITLE);
+    await page.getByLabel(/作品介绍/).fill('一个可运行的黑客松作品');
+    expect(prematureWrites, '保存草稿前应无创建或上传请求').toEqual([]);
+    await page.unroute(importTraffic);
+
     // 抓真实请求体 —— 直接断言「客户端确实带上了作品标题」
     const createRequest = page.waitForRequest(
       (req) => req.method() === 'POST' && req.url().includes(`/api/v1/hackathons/${hackathonId}/submissions`),
     );
-
-    await page.getByRole('button', { name: /新建作品/ }).click();
-    await page.getByLabel(/作品标题/).fill(WORK_TITLE);
-    await page.getByLabel(/作品介绍/).fill('一个可运行的黑客松作品');
     await page.getByRole('button', { name: '保存草稿', exact: true }).click();
 
     const request = await createRequest;

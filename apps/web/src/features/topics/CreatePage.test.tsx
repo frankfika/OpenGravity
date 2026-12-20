@@ -100,6 +100,67 @@ describe('创作页 /create', () => {
     expect(screen.getByLabelText('讲解标题')).toHaveValue('');
   });
 
+  it('returns to the exact course detail when a valid id is provided', async () => {
+    mount({ createSource: { type: 'course', id: 'course-123', title: 'Scion 入门课' } });
+    expect(await screen.findByText(/起点：课程《Scion 入门课》/)).toBeInTheDocument();
+    expect(screen.getByLabelText('讲解标题')).toHaveValue('《Scion 入门课》讲解');
+    expect(screen.getByRole('link', { name: '返回这门课程' })).toHaveAttribute('href', '/courses/course-123');
+  });
+
+  it('returns to the exact hackathon detail when a valid id is provided', async () => {
+    mount({ createSource: { type: 'hackathon', id: 'hack_9', title: 'AI 应用马拉松' } });
+    expect(await screen.findByText(/起点：黑客松《AI 应用马拉松》/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '返回这场黑客松' })).toHaveAttribute('href', '/hackathons/hack_9');
+  });
+
+  it('accepts a lesson source with ids only and never prefills content', async () => {
+    mount({ createSource: { type: 'lesson', courseId: 'course-123', lessonId: 'lesson-456' } });
+    expect(await screen.findByText(/起点：课时/)).toBeInTheDocument();
+    expect(screen.getByText(/本页不复制课件与学习进度/)).toBeInTheDocument();
+    // 只传 ID：不预填标题，也不带入任何正文
+    expect(screen.getByLabelText('讲解标题')).toHaveValue('');
+    expect(screen.getByLabelText('场景正文（第 1 页）')).toHaveValue('');
+    expect(screen.getByRole('link', { name: '返回该课时' })).toHaveAttribute(
+      'href',
+      '/dashboard/learning/course-123/lessons/lesson-456',
+    );
+  });
+
+  it('shows the discovery source with its in-site article link and manual-attribution hint', async () => {
+    const articleId = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    mount({ createSource: { type: 'discovery', kind: 'project', id: articleId, title: '并行编辑内核' } });
+    expect(await screen.findByText(/起点：开源项目《并行编辑内核》/)).toBeInTheDocument();
+    expect(screen.getByLabelText('讲解标题')).toHaveValue('《并行编辑内核》讲解');
+    expect(screen.getByText(/复现版本与来源请手写进正文/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '返回原文' })).toHaveAttribute(
+      'href',
+      `/discover/project/${articleId}`,
+    );
+  });
+
+  it('degrades forged ids to the list page instead of following arbitrary paths', async () => {
+    mount({ createSource: { type: 'course', id: 'https://evil.example/x', title: 'Scion 入门课' } });
+    expect(await screen.findByText(/起点：课程《Scion 入门课》/)).toBeInTheDocument();
+    expect(screen.getByLabelText('讲解标题')).toHaveValue('《Scion 入门课》讲解');
+    expect(screen.getByRole('link', { name: '返回课程列表' })).toHaveAttribute('href', '/courses');
+    expect(screen.queryByRole('link', { name: '返回这门课程' })).toBeNull();
+  });
+
+  it('drops a lesson source whose ids fail validation', async () => {
+    mount({ createSource: { type: 'lesson', courseId: '../../admin', lessonId: 'lesson-456' } });
+    expect(await screen.findByText('Scion 并行编辑')).toBeInTheDocument();
+    expect(screen.queryByText(/起点：/)).toBeNull();
+    expect(screen.getByLabelText('讲解标题')).toHaveValue('');
+  });
+
+  it('drops a discovery source with an unknown kind', async () => {
+    mount({
+      createSource: { type: 'discovery', kind: 'admin', id: '0f8fad5b-d9cb-469f-a165-70867728950e', title: 'x' },
+    });
+    expect(await screen.findByText('Scion 并行编辑')).toBeInTheDocument();
+    expect(screen.queryByText(/起点：/)).toBeNull();
+  });
+
   it('adds, reorders and removes scenes with shared limits', async () => {
     mount();
     await screen.findByText('Scion 并行编辑');

@@ -544,7 +544,7 @@ export function CourseDetailPage() {
               <div className="mt-3">
                 <Link
                   to="/create"
-                  state={{ createSource: { type: 'course', title: course.title } } satisfies CreatePageState}
+                  state={{ createSource: { type: 'course', id: course.id, title: course.title } } satisfies CreatePageState}
                   className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-700 transition-colors hover:text-brand-900"
                 >
                   <PenLine className="w-4 h-4" aria-hidden="true" />

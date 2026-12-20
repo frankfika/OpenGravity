@@ -11,8 +11,14 @@ const event = {
   channel: 'open', status: 'upcoming', registrationMode: 'internal',
   startDate: '2099-06-10T00:00:00Z', endDate: '2099-06-12T00:00:00Z',
 };
+const projectArticle = {
+  articleId: '2ad8af84-9fd4-46b4-bd31-9f250946ee16', kind: 'project',
+  title: '开源音频标注器', summary: '离线项目样例', href: '',
+  body: '这个合成项目演示如何给音频片段添加标签。',
+};
 const coursePath = '/courses/' + course.id;
 const eventPath = '/hackathons/' + event.id;
+const articlePath = '/discover/project/' + projectArticle.articleId;
 const reads: Record<string, unknown> = {
   '/courses': [course],
   [coursePath]: course,
@@ -22,6 +28,7 @@ const reads: Record<string, unknown> = {
   '/hackathons': [event],
   [eventPath]: event,
   [eventPath + '/announcements']: [],
+  ['/discovery/' + projectArticle.articleId]: projectArticle,
   '/site/topics': [],
   '/site-settings': {}, '/page-settings': {}, '/i18n/messages': {},
   '/enum-translations': [], '/course-categories': [], '/footer-columns': [],
@@ -89,6 +96,26 @@ async function enterCreate(page: Page, link: Locator) {
   await expect(page.locator('#create-title')).toBeVisible();
 }
 
+async function checkCreateRoundTrip(page: Page, detail: string, title: string, createLabel: string, returnLabel: string) {
+  const sourceUrl = detail + '?email=guest%40example.invalid&ref=qa-entry#qa-profile';
+  await page.goto(sourceUrl);
+  await expect(page).toHaveURL(sourceUrl);
+  const main = page.getByRole('main');
+  const heading = main.getByRole('heading', { name: title, level: 1, exact: true });
+  await expect(heading).toBeVisible();
+  const createLink = main.getByRole('link', { name: createLabel, exact: true });
+  await expect(createLink).toHaveAttribute('href', '/create');
+  await enterCreate(page, createLink);
+  await expect(page.locator('#create-title')).toHaveValue(`《${title}》讲解`);
+  await expect(page.locator('#create-scene-text-0')).toHaveValue('');
+
+  const returnLink = main.getByRole('link', { name: returnLabel, exact: true });
+  await expect(returnLink).toHaveAttribute('href', detail);
+  await returnLink.click();
+  await expect(page).toHaveURL(detail);
+  await expect(heading).toBeVisible();
+}
+
 test('游客从首页导航进入创作', async ({ page, isMobile }) => {
   await enterCreate(page, await homeNav(page, '创作', '/create', isMobile));
 });
@@ -139,9 +166,11 @@ test('游客取消离开后保留草稿，下载讲解后可直接进入课程',
 
 for (const journey of [
   { nav: '课程', list: '/courses', card: '查看课程：' + course.title, title: course.title,
-    detail: coursePath, primary: '登录后加入课程', from: coursePath },
+    detail: coursePath, primary: '登录后加入课程', from: coursePath,
+    createLabel: '为这门课程创作讲解', returnLabel: '返回这门课程' },
   { nav: '黑客松', list: '/hackathons', card: '查看赛事：' + event.title, title: event.title,
-    detail: eventPath, primary: '报名参赛', from: eventPath + '?register=1' },
+    detail: eventPath, primary: '报名参赛', from: eventPath + '?register=1',
+    createLabel: '为这场黑客松创作讲解', returnLabel: '返回这场黑客松' },
 ]) {
   test('游客从首页进入' + journey.nav + '，能使用原主入口和详情创作入口', async ({ page, isMobile }) => {
     const link = await homeNav(page, journey.nav, journey.list, isMobile);
@@ -157,7 +186,12 @@ for (const journey of [
     await expect(page).toHaveURL('/auth/login?from=' + encodeURIComponent(journey.from));
     await page.goBack();
     await expect(title).toBeVisible();
-    await enterCreate(page, main.locator('a[href="/create"]:visible').first());
-    await expect(page.locator('#create-title')).toHaveValue(`《${journey.title}》讲解`);
+    await checkCreateRoundTrip(page, journey.detail, journey.title, journey.createLabel, journey.returnLabel);
   });
 }
+
+test('游客从开源项目文章进入创作并返回同一篇原文', async ({ page }) => {
+  await checkCreateRoundTrip(page, articlePath, projectArticle.title, '为这篇开源项目创作讲解', '返回原文');
+  const article = page.getByRole('main').getByRole('article');
+  await expect(article.getByText(projectArticle.body, { exact: true })).toBeVisible();
+});

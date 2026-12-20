@@ -2,38 +2,112 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useBlocker, useLocation } from 'react-router-dom';
 import { ArrowDown, ArrowUp, MessagesSquare, PenLine, Plus, Trash2 } from 'lucide-react';
-import { topicSubmission, type TopicScene } from '@secondplanet/shared-types';
+import { discoveryKinds, discoveryPath, topicSubmission, type TopicScene } from '@secondplanet/shared-types';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Seo } from '../../components/Seo';
 import { topicsApi } from '../../lib/topicsApi';
+import { categories } from '../home/discovery';
 import { ExplainerTransfer } from './ExplainerTransfer';
 import { WorkSceneReader } from './WorkSceneReader';
 import { TOPICS_ROOT, inputStyle } from './topicWorkUtils';
 
-// 课程 / 黑客松详情页经 router state 传入的起点（仅来源类型与公开标题）
-export interface CreateSource {
-  type: 'course' | 'hackathon';
-  title: string;
-}
+// 各详情页经 router state 传入的起点：来源枚举 + 严格校验的短 ID。
+// 只用于预填《标题》讲解与还原站内返回路径，绝不接受任意 URL / query，
+// 也不会携带正文、课件、进度、邮箱或邀请码。
+export type CreateSource =
+  | { type: 'course'; title: string; id?: string }
+  | { type: 'hackathon'; title: string; id?: string }
+  | { type: 'lesson'; courseId: string; lessonId: string }
+  | { type: 'discovery'; kind: string; id: string; title: string };
 
 export interface CreatePageState {
   createSource?: CreateSource;
+}
+
+// 站内 ID 只允许字母数字、-、_，杜绝路径穿越与任意跳转
+const SOURCE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+function cleanId(value: unknown): string | null {
+  return typeof value === 'string' && SOURCE_ID_PATTERN.test(value) ? value : null;
+}
+
+function cleanTitle(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  return value.trim().slice(0, 120);
 }
 
 function readSource(state: unknown): CreateSource | null {
   if (!state || typeof state !== 'object') return null;
   const raw = (state as { createSource?: unknown }).createSource;
   if (!raw || typeof raw !== 'object') return null;
-  const { type, title } = raw as { type?: unknown; title?: unknown };
-  if (type !== 'course' && type !== 'hackathon') return null;
-  if (typeof title !== 'string' || !title.trim()) return null;
-  return { type, title: title.trim().slice(0, 120) };
+  const { type } = raw as { type?: unknown };
+  if (type === 'course' || type === 'hackathon') {
+    const { title, id } = raw as { title?: unknown; id?: unknown };
+    const clean = cleanTitle(title);
+    if (!clean) return null;
+    // id 校验失败只降级为返回列表，不丢弃来源本身
+    const safeId = cleanId(id);
+    return type === 'course'
+      ? { type, title: clean, ...(safeId ? { id: safeId } : {}) }
+      : { type, title: clean, ...(safeId ? { id: safeId } : {}) };
+  }
+  if (type === 'lesson') {
+    // 课时只传 ID：没有合法 ID 就无法还原站内位置，整体视为无效来源
+    const { courseId, lessonId } = raw as { courseId?: unknown; lessonId?: unknown };
+    const course = cleanId(courseId);
+    const lesson = cleanId(lessonId);
+    if (!course || !lesson) return null;
+    return { type, courseId: course, lessonId: lesson };
+  }
+  if (type === 'discovery') {
+    const { kind, id, title } = raw as { kind?: unknown; id?: unknown; title?: unknown };
+    const article = cleanId(id);
+    const clean = cleanTitle(title);
+    if (typeof kind !== 'string' || !(discoveryKinds as readonly string[]).includes(kind)) return null;
+    if (!article || !clean) return null;
+    return { type, kind, id: article, title: clean };
+  }
+  return null;
 }
 
 function sourceStartTitle(source: CreateSource | null): string {
-  if (!source) return '';
+  if (!source || !('title' in source)) return '';
   return `《${source.title.slice(0, 116)}》讲解`.slice(0, 120);
+}
+
+function sourceKindLabel(source: CreateSource): string {
+  switch (source.type) {
+    case 'course':
+      return '课程';
+    case 'hackathon':
+      return '黑客松';
+    case 'lesson':
+      return '课时';
+    case 'discovery':
+      return (categories as Record<string, string>)[source.kind] ?? '内容';
+  }
+}
+
+// 由来源枚举 + 已校验短 ID 还原站内路径；缺 ID 时退回对应列表页
+function sourceReturn(source: CreateSource): { to: string; label: string } {
+  switch (source.type) {
+    case 'course':
+      return source.id
+        ? { to: `/courses/${source.id}`, label: '返回这门课程' }
+        : { to: '/courses', label: '返回课程列表' };
+    case 'hackathon':
+      return source.id
+        ? { to: `/hackathons/${source.id}`, label: '返回这场黑客松' }
+        : { to: '/hackathons', label: '返回黑客松列表' };
+    case 'lesson':
+      return {
+        to: `/dashboard/learning/${source.courseId}/lessons/${source.lessonId}`,
+        label: '返回该课时',
+      };
+    case 'discovery':
+      return { to: discoveryPath(source.kind, source.id), label: '返回原文' };
+  }
 }
 
 interface CreateDraft {
@@ -148,13 +222,21 @@ export default function CreatePage() {
       {source && (
         <div role="note" className="mt-4 rounded-xl border border-brand-300 bg-brand-50 px-4 py-3 text-sm text-brand-700">
           <p className="break-words">
-            起点：{source.type === 'course' ? '课程' : '黑客松'}《{source.title}》。标题已预填，可自由修改。
+            起点：{sourceKindLabel(source)}
+            {'title' in source && `《${source.title}》`}。
+            {'title' in source && '标题已预填，可自由修改。'}
           </p>
+          {source.type === 'lesson' && (
+            <p className="mt-1 text-xs">正文请自己写，本页不复制课件与学习进度。</p>
+          )}
+          {source.type === 'discovery' && (
+            <p className="mt-1 text-xs">复现版本与来源请手写进正文，本页不抓取仓库内容。</p>
+          )}
           <Link
-            to={source.type === 'course' ? '/courses' : '/hackathons'}
+            to={sourceReturn(source).to}
             className="mt-1 inline-flex min-h-8 items-center text-xs font-semibold underline underline-offset-2 hover:text-brand-900"
           >
-            返回{source.type === 'course' ? '课程' : '黑客松'}列表
+            {sourceReturn(source).label}
           </Link>
         </div>
       )}
