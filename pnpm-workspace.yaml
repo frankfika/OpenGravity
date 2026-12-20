@@ -34,7 +34,6 @@ minimumReleaseAgeExclude:
   - fast-uri@4.1.4
   - nanoid@3.3.18
   - browserslist@4.28.7
-  - vite@6.4.4
 
 overrides:
   tar: '>=7.5.21'
@@ -44,7 +43,7 @@ overrides:
   # 2026-11-28: 6.4.3 → 6.4.4 —— 6.4.3 及以下命中 launch-editor 的
   # fs.existsSync() 存在性检查绕过(Windows),修复版为 6.4.4。
   # 仍钉在 6.4.x,不跨到 7/8。
-  vite: '6.4.4'
+  vite: '6.4.6'
   vitest: '3.2.6'
   # P0 2026-07-23 安全加固: 4 个依赖漏洞修复
   # - semver 6.0-6.3.1 ReDoS (经 bcrypt / jest chain)
